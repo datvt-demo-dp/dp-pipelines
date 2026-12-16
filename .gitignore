@@ -1,0 +1,29 @@
+.venv/
+.venv-dags/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local state, never committed
+.local/
+*.duckdb
+*.duckdb.wal
+.dlt/secrets.toml
+logs/
+airflow.db
+simple_auth_manager_passwords.json.generated
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p8

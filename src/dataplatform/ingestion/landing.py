@@ -1,0 +1,123 @@
+"""Append-only landing zone helpers.
+
+dlt's `pg_replication` source emits per-table hints that set
+`write_disposition="merge"`, because its normal job is to keep a destination
+table in step with the source. This platform wants the opposite: the landing
+zone is an immutable log of every change, and the SCD2 history is derived from
+it downstream by dbt. A merge landing table would collapse several changes to
+the same key within one run into only the last one, and a hard delete would
+erase the row entirely -- both lose history that cannot be recovered.
+
+`load_append_only` therefore splits dlt's run into its three steps and rewrites
+the schema between extract and normalize, using only public dlt APIs so the
+vendored source stays byte-identical to upstream.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from typing import Any, cast
+
+import dlt
+from dlt.common.pipeline import LoadInfo
+from dlt.common.schema.typing import TSchemaContract, TTableSchema
+
+logger = logging.getLogger(__name__)
+
+#: Columns dlt's replication source adds to every landed row.
+LSN_COLUMN = "_dlt_lsn"
+DELETED_AT_COLUMN = "_dlt_deleted_ts"
+
+#: New tables and columns are adopted automatically; a changed data type stops
+#: the load loudly instead of silently coercing or dropping data.
+LANDING_SCHEMA_CONTRACT: TSchemaContract = {
+    "tables": "evolve",
+    "columns": "evolve",
+    "data_type": "freeze",
+}
+
+
+def force_append_only(pipeline: dlt.Pipeline) -> list[str]:
+    """Rewrites every data table in the pipeline schema to append-only.
+
+    Only the hints that change *write* behaviour are touched:
+
+    * ``write_disposition`` becomes ``append``;
+    * the merge strategy is cleared, so dlt does not emit a MERGE statement;
+    * ``hard_delete`` is cleared, so a delete is never applied to the landing
+      table -- it has to stay as a row carrying ``_dlt_deleted_ts``;
+    * ``dedup_sort`` is cleared, so several changes to the same key in one run
+      are all kept rather than collapsed to the last one.
+
+    The ``primary_key`` and ``nullable`` hints are deliberately left alone. In
+    append mode they do not affect what is written (no destination here
+    enforces them), they document the source's keys in the landing schema, and
+    rewriting them would make every subsequent extract look like a column
+    change to the ``data_type: freeze`` contract and fail the load.
+
+    Returns the table names whose write disposition actually changed.
+    """
+    schema = pipeline.default_schema
+    changed: list[str] = []
+    # `include_incomplete=True` matters: on the very first extract a table whose
+    # columns are still hint-only would otherwise be skipped and that first load
+    # would run as a MERGE, collapsing any repeated key inside the first batch.
+    for name in schema.data_table_names(seen_data_only=False, include_incomplete=True):
+        table: TTableSchema = schema.tables[name]
+        if table.get("write_disposition") != "append":
+            changed.append(name)
+        table["write_disposition"] = "append"
+        # `x-` keys are dlt schema extensions and are not in the TypedDict.
+        cast(dict[str, Any], table).pop("x-merge-strategy", None)
+        for column in table["columns"].values():
+            column.pop("hard_delete", None)
+            column.pop("dedup_sort", None)
+    if changed:
+        logger.info("Landing tables forced to append-only: %s", ", ".join(sorted(changed)))
+    return changed
+
+
+def load_append_only(
+    pipeline: dlt.Pipeline,
+    data: Any,
+    *,
+    table_name: str | None = None,
+    write_disposition: str = "append",
+    schema_contract: TSchemaContract | None = None,
+) -> LoadInfo:
+    """Runs a dlt pipeline so the destination tables stay append-only.
+
+    Equivalent to `pipeline.run(...)` except that the schema is rewritten to
+    append-only after extract, which is the only point where dlt's dynamic
+    per-table hints are visible and still changeable.
+    """
+    extract_kwargs: dict[str, Any] = {
+        "write_disposition": write_disposition,
+        "schema_contract": schema_contract or LANDING_SCHEMA_CONTRACT,
+    }
+    if table_name:
+        extract_kwargs["table_name"] = table_name
+    pipeline.extract(data, **extract_kwargs)
+    force_append_only(pipeline)
+    pipeline.normalize()
+    return pipeline.load()
+
+
+def landed_row_counts(pipeline: dlt.Pipeline) -> dict[str, int]:
+    """Row counts of the last normalize step, keyed by table."""
+    normalize_info = pipeline.last_trace.last_normalize_info if pipeline.last_trace else None
+    if normalize_info is None:
+        return {}
+    return dict(normalize_info.row_counts)
+
+
+def summarise(load_info: LoadInfo, tables: Sequence[str] | None = None) -> str:
+    """One-line human summary of a load, for logs and Discord messages."""
+    packages = len(load_info.load_packages)
+    failed = sum(1 for package in load_info.load_packages if package.jobs.get("failed_jobs"))
+    scope = f" tables={','.join(tables)}" if tables else ""
+    return (
+        f"destination={load_info.destination_name} dataset={load_info.dataset_name}"
+        f" packages={packages} failed={failed}{scope}"
+    )

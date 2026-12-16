@@ -1,0 +1,39 @@
+name: Deploy nonprod
+
+on:
+  push:
+    branches: [nonprod]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Tag to deploy; defaults to the commit sha
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-nonprod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  wait-for-ci:
+    name: Wait for CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: lewagon/wait-on-check-action@v1.4.0
+        with:
+          ref: ${{ github.sha }}
+          check-regexp: '^(Lint and type-check|Tests|DAGs import cleanly|Build images).*'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-interval: 20
+          allowed-conclusions: success
+
+  deploy:
+    needs: wait-for-ci
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: nonprod
+      image_tag: ${{ inputs.image_tag || '' }}
+    secrets: inherit

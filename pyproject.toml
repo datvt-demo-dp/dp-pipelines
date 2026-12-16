@@ -1,0 +1,87 @@
+[project]
+name = "dataplatform"
+version = "0.1.0"
+description = "Ingestion tasks, mock sources and Airflow DAGs for the AWS + Snowflake data platform"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # dlt and the destinations the landing zone writes to
+    "dlt[duckdb,filesystem,parquet,s3,snowflake,sql_database]>=1.33.0,<2.0.0",
+    # pg_replication opens its own psycopg2 replication connection and the
+    # SQLAlchemy reflection it does must resolve `postgresql://` to psycopg2,
+    # so SQLAlchemy stays on 2.0 (2.1 defaults that URL to psycopg v3, whose
+    # connection object the source's type adapters reject).
+    "sqlalchemy>=2.0.30,<2.1",
+    "psycopg2-binary>=2.9.9",
+    "requests>=2.32.0",
+    "typer>=0.15.0",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "boto3>=1.35",
+]
+
+[project.optional-dependencies]
+seeder = ["faker>=30.0"]
+api = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
+
+[dependency-groups]
+# Airflow is NOT in the default dev environment on purpose: when it is
+# importable, dlt registers Airflow's Variable store as a configuration
+# provider and every dlt config lookup tries to read Airflow's metadata
+# database. Keep it in its own group and its own virtualenv
+# (`make dags-venv`), which is also how the two images are split.
+dags = [
+    "apache-airflow==3.4.1",
+    "apache-airflow-providers-amazon>=9.15.0",
+    "apache-airflow-providers-postgres>=6.0.0",
+    # Not imported by any DAG. It is here because the official Airflow image
+    # ships it, and a provider that is merely *present* changes how DAGs parse:
+    # the Snowflake provider registers a `snowflake://` asset-URI validator, so
+    # an asset that looks fine without it is rejected with it. Checking DAGs
+    # against a smaller provider set than production runs is checking the wrong
+    # thing -- `scripts/check_dags.py` passed on exactly that mistake once.
+    "apache-airflow-providers-snowflake>=6.0.0",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-requests",
+    "httpx>=0.28",
+    "duckdb>=1.1",
+]
+
+[project.scripts]
+dataplatform = "dataplatform.ingestion.cli:app"
+# The seeder is a separate entry point rather than a subcommand: it writes to
+# the *source* database, and keeping it out of the ingestion CLI means nothing
+# that reads the source can accidentally be asked to write to it.
+dataplatform-seed = "dataplatform.seeder.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dataplatform"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["src/dataplatform/ingestion/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["dataplatform"]
+ignore_missing_imports = true
+exclude = ["src/dataplatform/ingestion/vendor/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs a live Postgres (set APPDB_DSN)"]
+filterwarnings = ["ignore::DeprecationWarning"]

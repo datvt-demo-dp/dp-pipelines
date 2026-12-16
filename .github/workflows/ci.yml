@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [nonprod, main]
+  push:
+    branches: [nonprod, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.9.9"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Lint and type-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked --all-extras --group dev
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked --all-extras --group dev
+
+      # Started with `docker run` rather than as a service container: the CDC
+      # tests need `wal_level=logical`, and a service container cannot override
+      # the image's command.
+      - name: Start Postgres with logical replication
+        run: |
+          docker run -d --name appdb \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=appdb \
+            -p 5432:5432 \
+            postgres:16 \
+            -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+          for _ in $(seq 1 30); do
+            docker exec appdb pg_isready -U postgres -d appdb && break
+            sleep 2
+          done
+
+      - name: Run every test, integration included
+        env:
+          APPDB_DSN: postgresql://postgres:postgres@localhost:5432/appdb
+        run: uv run pytest -q --cov=dataplatform --cov-report=term-missing --cov-report=xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+          retention-days: 7
+
+  dags:
+    name: DAGs import cleanly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      # Airflow gets its own environment on purpose: sharing one with dlt makes
+      # dlt resolve its configuration through Airflow's Variable store.
+      - run: |
+          uv venv -p ${{ env.PYTHON_VERSION }} .venv-dags
+          VIRTUAL_ENV=$PWD/.venv-dags uv pip install --group dags requests pydantic pydantic-settings
+          VIRTUAL_ENV=$PWD/.venv-dags uv pip install --no-deps -e .
+      - run: ./.venv-dags/bin/python scripts/check_dags.py
+
+  # The same check, inside the image that actually runs them. The virtualenv
+  # above can only approximate the image's provider set, and the provider set
+  # changes how DAGs parse -- this is the check that cannot be wrong about it.
+  dags-in-image:
+    name: DAGs import in the Airflow image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/airflow/Dockerfile
+          load: true
+          tags: data-platform/airflow:ci
+          cache-from: type=gha,scope=airflow
+          provenance: false
+      - name: Import every DAG
+        run: |
+          docker run --rm \
+            -v "$PWD/scripts:/opt/scripts:ro" \
+            -e DP_DAGS_DIR=/opt/airflow/dags \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
+            --entrypoint python \
+            data-platform/airflow:ci /opt/scripts/check_dags.py
+
+  images:
+    name: Build images
+    runs-on: ubuntu-latest
+    needs: [lint, test, dags]
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ingestion
+            dockerfile: docker/ingestion/Dockerfile
+          - name: mock-ads-api
+            dockerfile: docker/mock-ads-api/Dockerfile
+          - name: airflow
+            dockerfile: docker/airflow/Dockerfile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Work out the tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}
+          tags: |
+            type=sha,format=long,prefix=sha-
+            type=ref,event=branch
+            type=raw,value=nonprod,enable=${{ github.ref == 'refs/heads/nonprod' }}
+            type=raw,value=prod,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          # A pull request builds but does not publish: nothing untrusted ever
+          # reaches the registry the cloud environments pull from.
+          push: ${{ github.event_name == 'push' }}
+          load: ${{ github.event_name != 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          provenance: false
+
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}:sha-${{ github.sha }}
+          format: sarif
+          output: trivy-${{ matrix.name }}.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      - name: Publish the scan result
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-${{ matrix.name }}.sarif
+          category: trivy-${{ matrix.name }}
+
+  notify:
+    name: Report a failure
+    runs-on: ubuntu-latest
+    needs: [lint, test, dags, images]
+    if: failure() && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Post to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: ./scripts/notify_discord.sh failure "CI failed on ${{ github.ref_name }}"

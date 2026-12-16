@@ -1,0 +1,128 @@
+# Reusable deploy: both environments run exactly the same steps, so nonprod is
+# a real rehearsal for prod rather than a different code path.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: nonprod or prod
+        required: true
+        type: string
+      image_tag:
+        description: Tag to deploy; defaults to the commit sha
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      IMAGE_TAG: ${{ inputs.image_tag != '' && inputs.image_tag || format('sha-{0}', github.sha) }}
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # No long-lived AWS keys anywhere: GitHub's OIDC token is exchanged for a
+      # short-lived role session scoped to this repository and environment.
+      - name: Assume the deployment role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+          role-session-name: deploy-pipelines-${{ inputs.environment }}-${{ github.run_id }}
+
+      - name: Confirm the image exists before touching anything
+        run: |
+          set -euo pipefail
+          for image in ingestion mock-ads-api airflow; do
+            ref="${REGISTRY}/data-platform-${image}:${IMAGE_TAG}"
+            echo "Checking ${ref}"
+            docker manifest inspect "$ref" > /dev/null
+          done
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/.docker
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point the ingestion task definition at the new image
+        run: |
+          ./scripts/deploy_image.sh \
+            "${ENVIRONMENT}-ingestion" ingestion \
+            "${REGISTRY}/data-platform-ingestion:${IMAGE_TAG}"
+
+      - name: Point the seeder task definition at the new image
+        run: |
+          ./scripts/deploy_image.sh \
+            "${ENVIRONMENT}-appdb-seeder" seeder \
+            "${REGISTRY}/data-platform-ingestion:${IMAGE_TAG}"
+
+      - name: Point the mock advertising API at the new image
+        run: |
+          ./scripts/deploy_image.sh \
+            "${ENVIRONMENT}-mock-ads-api" mock-ads-api \
+            "${REGISTRY}/data-platform-mock-ads-api:${IMAGE_TAG}"
+
+      - name: Point the Airflow task definitions at the new image
+        run: |
+          set -euo pipefail
+          for family in airflow-apiserver airflow-core; do
+            ./scripts/deploy_image.sh \
+              "${ENVIRONMENT}-${family}" "${family#airflow-}" \
+              "${REGISTRY}/data-platform-airflow:${IMAGE_TAG}" || true
+          done
+
+      # Kept in step with the image even when the environment serves DAGs from
+      # the image, so switching the bundle to S3 needs no extra deploy.
+      - name: Publish the DAGs to S3
+        run: |
+          aws s3 sync dags/ "s3://${ENVIRONMENT}-data-platform-airflow-dags/dags/" \
+            --delete --exact-timestamps \
+            --exclude '__pycache__/*' --exclude '*.pyc'
+
+      - name: Roll the long-running services
+        run: |
+          set -euo pipefail
+          cluster="${ENVIRONMENT}-data-platform"
+          for service in airflow-apiserver airflow-core mock-ads-api appdb-seeder; do
+            echo "Rolling ${service}"
+            aws ecs update-service \
+              --cluster "$cluster" \
+              --service "${ENVIRONMENT}-${service}" \
+              --force-new-deployment \
+              --no-cli-pager > /dev/null
+          done
+          for service in airflow-apiserver airflow-core; do
+            echo "Waiting for ${service} to become stable"
+            aws ecs wait services-stable \
+              --cluster "$cluster" --services "${ENVIRONMENT}-${service}"
+          done
+
+      - name: Report the outcome
+        if: always()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [[ "${{ job.status }}" == "success" ]]; then
+            ./scripts/notify_discord.sh success \
+              "Pipelines deployed to ${ENVIRONMENT}" "image tag \`${IMAGE_TAG}\`"
+          else
+            ./scripts/notify_discord.sh failure \
+              "Pipelines deploy to ${ENVIRONMENT} failed" "image tag \`${IMAGE_TAG}\`"
+          fi
