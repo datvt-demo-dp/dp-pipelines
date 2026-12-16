@@ -234,6 +234,7 @@ a required reviewer.
 | `AWS_REGION` | repository variable | defaults to `ap-southeast-1` |
 | `DOCKERHUB_USERNAME` | repository secret | optional, see below |
 | `DOCKERHUB_TOKEN` | repository secret | optional, see below |
+| `AIRFLOW_BASE_IMAGE` | repository variable | optional; overrides the Airflow base, for a mirror you control |
 
 The two Docker Hub values are optional and exist for one reason: the Airflow
 image's base, `apache/airflow`, is not in Docker Hub's *official* library, so it
@@ -244,6 +245,22 @@ pool of them, and the symptom is a 429 -- or, confusingly, a bare
 password. A free Docker Hub account's read-only token removes the limit. Without
 these secrets the image jobs still build whenever the shared limit has room,
 which is most of the time but not all of it.
+
+The other way out, if you would rather not have a Docker Hub account at all, is
+to mirror that one tag into a registry you control and point the
+`AIRFLOW_BASE_IMAGE` repository variable at it:
+
+```bash
+docker pull apache/airflow:3.4.1-python3.12
+docker tag apache/airflow:3.4.1-python3.12 ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
+docker push ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
+gh variable set AIRFLOW_BASE_IMAGE \
+  --repo il-demo-datvt/data-platform-pipelines \
+  --body ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
+```
+
+The push needs a token with `write:packages`, and the package has to be made
+visible to the repository (GHCR packages start private to the pusher).
 
 ## Configuration
 

@@ -120,7 +120,12 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build the Airflow image
-        run: docker build -f docker/airflow/Dockerfile -t data-platform/airflow:ci .
+        env:
+          AIRFLOW_BASE_IMAGE: ${{ vars.AIRFLOW_BASE_IMAGE || 'apache/airflow:3.4.1-python3.12' }}
+        run: |
+          docker build -f docker/airflow/Dockerfile \
+            --build-arg "AIRFLOW_BASE_IMAGE=${AIRFLOW_BASE_IMAGE}" \
+            -t data-platform/airflow:ci .
       - name: Import every DAG
         run: |
           docker run --rm \
@@ -201,6 +206,9 @@ jobs:
           load: ${{ github.event_name != 'push' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Only the Airflow image reads this; the others ignore an unknown arg.
+          build-args: |
+            AIRFLOW_BASE_IMAGE=${{ vars.AIRFLOW_BASE_IMAGE || 'apache/airflow:3.4.1-python3.12' }}
           provenance: false
 
       - name: Scan the image
