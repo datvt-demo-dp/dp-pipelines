@@ -3,6 +3,12 @@
 # One image, one entry point. Airflow overrides only the container command, so a
 # new pipeline needs no new image and no new task definition, and anything
 # Airflow runs can be reproduced by hand with the same `docker run`.
+# Base images come from the AWS public ECR mirror of Docker Hub's official
+# library, not from Docker Hub itself. Docker Hub rate-limits anonymous pulls by
+# IP, GitHub's hosted runners share a pool of them, and the result is a 429 or a
+# bare "401 Unauthorized: incorrect username or password" on a public image --
+# which failed every image job on the first few runs. The mirror needs no
+# credentials and is the same digest.
 FROM ghcr.io/astral-sh/uv:0.9.9-python3.12-bookworm-slim AS builder
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -21,7 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --extra seeder
 
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS runtime
 
 # libpq is what psycopg2 links against for the replication connection.
 RUN apt-get update \

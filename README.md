@@ -232,6 +232,18 @@ a required reviewer.
 | `AWS_DEPLOY_ROLE_ARN` | environment secret | role GitHub OIDC assumes |
 | `DISCORD_WEBHOOK_URL` | repository secret | failure notifications |
 | `AWS_REGION` | repository variable | defaults to `ap-southeast-1` |
+| `DOCKERHUB_USERNAME` | repository secret | optional, see below |
+| `DOCKERHUB_TOKEN` | repository secret | optional, see below |
+
+The two Docker Hub values are optional and exist for one reason: the Airflow
+image's base, `apache/airflow`, is not in Docker Hub's *official* library, so it
+is not on the AWS public ECR mirror that every other base image here uses.
+Anonymous Hub pulls are rate-limited per IP, GitHub's hosted runners share a
+pool of them, and the symptom is a 429 -- or, confusingly, a bare
+`401 Unauthorized: incorrect username or password` on an image that needs no
+password. A free Docker Hub account's read-only token removes the limit. Without
+these secrets the image jobs still build whenever the shared limit has room,
+which is most of the time but not all of it.
 
 ## Configuration
 

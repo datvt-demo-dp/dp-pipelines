@@ -43,9 +43,7 @@ def _require_dsn(settings: Settings) -> str:
     return settings.appdb_dsn.get_secret_value()
 
 
-def init_app_db_replication(
-    settings: Settings, *, reset: bool = False
-) -> IngestionResult | None:
+def init_app_db_replication(settings: Settings, *, reset: bool = False) -> IngestionResult | None:
     """Creates the publication and slot, and lands the initial snapshot.
 
     It loads the snapshot rather than only creating the slot, and that is not a
