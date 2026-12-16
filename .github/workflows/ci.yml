@@ -172,7 +172,7 @@ jobs:
           provenance: false
 
       - name: Scan the image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}:sha-${{ github.sha }}
           format: sarif
