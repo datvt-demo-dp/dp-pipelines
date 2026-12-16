@@ -1,6 +1,11 @@
 version = 1
 revision = 5
 requires-python = "==3.12.*"
+resolution-markers = [
+    "sys_platform == 'win32'",
+    "sys_platform == 'emscripten'",
+    "sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
 
 [[package]]
 name = "a2wsgi"
@@ -1049,6 +1054,15 @@ standard-no-fastapi-cloud-cli = [
 ]
 
 [[package]]
+name = "filelock"
+version = "4.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/44/5d37914469482422d81588e1fa7b887f4ce7766bff6cae20fa3c954f306e/filelock-4.6.1.tar.gz", hash = "sha256:b72b07931ad7e6033dd8c056d539727a97ada691de0b78cdc4c6cdc917fcc5c0", size = 771746, upload-time = "2026-12-15T00:35:53.187Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/27/2d/cbdad25dc8ade52160e1fae87031eec54e819efe1e8d2ea59e7c48428c22/filelock-4.6.1-py3-none-any.whl", hash = "sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091", size = 250431, upload-time = "2026-12-15T00:35:51.727Z" },
+]
+
+[[package]]
 name = "frozenlist"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1925,6 +1939,15 @@ wheels = [
 ]
 
 [[package]]
+name = "platformdirs"
+version = "4.15.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/2d/ee27732f2e2f29a14cbeaebfb5ffd4cd35e1d4336116dfc868c66b8868e6/platformdirs-4.15.1.tar.gz", hash = "sha256:37a065fca59e22cfaa8774a1782e1583323c7675f6c2561f69a015d6669f6251", size = 90190, upload-time = "2026-12-15T00:35:16.39Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7f/ce/807b8c140698bef8dcd0d878ac05772db37971ba7c31f735aaba62632987/platformdirs-4.15.1-py3-none-any.whl", hash = "sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630", size = 95574, upload-time = "2026-12-15T00:35:14.959Z" },
+]
+
+[[package]]
 name = "pluggy"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2147,6 +2170,19 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/43/ea/5194e52748b0da83d71e082d75496eaec6e58f419f5e184786ded517e6a9/pyjwt-2.15.1.tar.gz", hash = "sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8", size = 121252, upload-time = "2026-09-28T18:40:42.598Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/50/ca/44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e/pyjwt-2.15.1-py3-none-any.whl", hash = "sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193", size = 33860, upload-time = "2026-09-28T18:40:41.429Z" },
+]
+
+[[package]]
+name = "pyopenssl"
+version = "26.5.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ae/f8/288355ae9e0b7e21b600807009cc3494bc90234c643b75c400ec51e9060a/pyopenssl-26.5.1.tar.gz", hash = "sha256:390635a570ced549027a8cad18315b2a08c6c6fa06a71d6ad0cd3bb40bb1fcaa", size = 184229, upload-time = "2026-12-02T04:08:55.362Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7b/8e/39d2bdd0bf6fb2c454cecacfeeb593f38e3f082d6516d41de72f10b05f37/pyopenssl-26.5.1-py3-none-any.whl", hash = "sha256:4bac4bdf7c4a8004318afbf6291b0a67da0ac5c83c70a277215cd7a846f5df1c", size = 56919, upload-time = "2026-12-02T04:08:53.863Z" },
 ]
 
 [[package]]
@@ -2597,22 +2633,43 @@ wheels = [
 
 [[package]]
 name = "snowflake-connector-python"
-version = "5.4.0"
+version = "4.8.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "asn1crypto" },
+    { name = "boto3" },
+    { name = "botocore" },
+    { name = "certifi" },
+    { name = "charset-normalizer" },
     { name = "cryptography" },
-    { name = "protobuf" },
+    { name = "filelock" },
+    { name = "idna" },
+    { name = "packaging" },
+    { name = "platformdirs" },
+    { name = "pyjwt" },
+    { name = "pyopenssl" },
     { name = "pytz" },
+    { name = "requests" },
+    { name = "sortedcontainers" },
     { name = "tomlkit" },
+    { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/06/9e3bb04e13261fe973cfcb447514b1e3be923da5defa7ccf8bf207b0571b/snowflake_connector_python-5.4.0.tar.gz", hash = "sha256:66358cb2daf4e0c57ebdf8817796c69ce80df432a30a5506889e4e5cbcd01e8f", size = 2276105, upload-time = "2026-12-11T16:00:48.361Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c6/4b/0eddd606755e72be4467c8665d7090f2d0c837ce9a89f598108afdfec0ef/snowflake_connector_python-4.8.1.tar.gz", hash = "sha256:ff1ce7ef2aa476b2346be8e77218ddd6c58278354798cd89fb151c655dbd110d", size = 999474, upload-time = "2026-10-26T16:28:45.467Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/93/31b8ab9f56d4f07a0fccb474ac1947d8e161e8644f2c14c7c53ef122a797/snowflake_connector_python-5.4.0-cp312-cp312-macosx_10_14_x86_64.whl", hash = "sha256:57ae772379c71e58959ebd8a68a96fa655228fd863862a50c651acef41acf1ca", size = 13671588, upload-time = "2026-12-11T15:37:16.449Z" },
-    { url = "https://files.pythonhosted.org/packages/d4/12/83c9a1317f870dbb22e1faad2e1a08ffa4e0889029d9028f5bba1903cee2/snowflake_connector_python-5.4.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b1c760a50120f3bb60478940ab68700bb371086de99a9bc3db7ed4768b8c5a5d", size = 12348565, upload-time = "2026-12-11T15:37:00.073Z" },
-    { url = "https://files.pythonhosted.org/packages/a0/57/ee3bef9c47cfb48649f31ea027d825d243f6f004bdb3ec5979e8ceedf55f/snowflake_connector_python-5.4.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:f60edde905ecff86dc0521b379fce3ff1a65d0f9149a728f9d510893185b0a49", size = 16860168, upload-time = "2026-12-11T16:00:11.81Z" },
-    { url = "https://files.pythonhosted.org/packages/0b/bb/1c125dc2250e83d547663637bb1f4ebea32abc9424f306f173dff8e18c0e/snowflake_connector_python-5.4.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:f8795d0506095b36ac4321867df0cddbb94625306df8f06200cc3f57317f6071", size = 17944424, upload-time = "2026-12-11T15:59:53.214Z" },
-    { url = "https://files.pythonhosted.org/packages/98/f1/e5135181cd660842ec8ec162082feccfaf2f35aa1602737b5e02631a7eb6/snowflake_connector_python-5.4.0-cp312-cp312-win_amd64.whl", hash = "sha256:2c283e3ee98a808b0591abe647d4f3a6fb2bb70fc4d3006d585d95a7ccd41d53", size = 14188866, upload-time = "2026-12-11T16:00:30.884Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/4b/a4c074de2ae4cdc80d9afa4691b4659b65d8841c63c51d6693e8fa1d05ae/snowflake_connector_python-5.4.0-cp312-cp312-win_arm64.whl", hash = "sha256:efcf71ef39cb3b189ae2cd8f78cda29ee594cf61b69717284fd870cedbac4356", size = 13366550, upload-time = "2026-12-11T16:00:46.469Z" },
+    { url = "https://files.pythonhosted.org/packages/36/f3/dc2494e9a3c78b1880b95c8ae9191af23467c0ab94387a095fb8a9bd91c9/snowflake_connector_python-4.8.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:1f709334cb6ae2632dc9aea11041bd35fd57851182bca40ef64f24103fc1d97f", size = 1222885, upload-time = "2026-10-26T16:28:50.174Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/d9/b820ed171af533db7d8cab0b039de0fb847fbb213426e9fe05d4795a8caf/snowflake_connector_python-4.8.1-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:d8c9cda50255e813d5b70e813e21d0d1358c6acb2d52f9a956b941471e254e7b", size = 1236514, upload-time = "2026-10-26T16:28:51.727Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/e3/1eca307f5a8699fb4c5cd8da34b394cf0c949ff02a1c2dfd0e58166b5fdf/snowflake_connector_python-4.8.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:28a0af61cb5ca0e49e90392d9b1e16ecf3fa359a9252d0f334c34939f17a71b2", size = 2959210, upload-time = "2026-10-26T16:28:32.459Z" },
+    { url = "https://files.pythonhosted.org/packages/53/d8/745d5196884ab3f23114109121575dda9d9fdfe1a0afa6dbbab8ecfcdc35/snowflake_connector_python-4.8.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:1d8178d9e90c8dc008cd3514dfc89adb4f80a49e85820de51175df72fd3772b6", size = 2992864, upload-time = "2026-10-26T16:28:34.244Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/20/3024484a2db3aa50e456a05a2648aecc6fc2913e0ed51c9b409329cbd815/snowflake_connector_python-4.8.1-cp312-cp312-win_amd64.whl", hash = "sha256:94a1ec863c27dc091ad3e9f7ee77ce3c6c25222dde4fcabc32384c5cd9d28ac7", size = 5458998, upload-time = "2026-10-26T16:29:05.112Z" },
+]
+
+[[package]]
+name = "sortedcontainers"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/c4/ba2f8066cceb6f23394729afe52f3bf7adec04bf9ed2c820b39e19299111/sortedcontainers-2.4.0.tar.gz", hash = "sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88", size = 30594, upload-time = "2021-05-16T22:03:42.897Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/46/9cb0e58b2deb7f82b84065f37f3bffeb12413f947f9388e4cac22c4621ce/sortedcontainers-2.4.0-py2.py3-none-any.whl", hash = "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0", size = 29575, upload-time = "2021-05-16T22:03:41.177Z" },
 ]
 
 [[package]]

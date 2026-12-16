@@ -97,15 +97,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/airflow/Dockerfile
-          load: true
-          tags: data-platform/airflow:ci
-          cache-from: type=gha,scope=airflow
-          provenance: false
+      # Plain `docker build`, not buildx. This job only needs the image locally,
+      # and `setup-buildx-action` first pulls `moby/buildkit` from Docker Hub,
+      # which rate-limits anonymous runners -- it failed this job with a 429 on
+      # the very first run. The `images` job below does use buildx, because it
+      # needs cache export and multi-tag push.
+      - name: Build the Airflow image
+        run: docker build -f docker/airflow/Dockerfile -t data-platform/airflow:ci .
       - name: Import every DAG
         run: |
           docker run --rm \
@@ -172,6 +170,7 @@ jobs:
           provenance: false
 
       - name: Scan the image
+        id: scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}:sha-${{ github.sha }}
@@ -181,7 +180,11 @@ jobs:
           ignore-unfixed: true
 
       - name: Publish the scan result
-        if: always()
+        # Only when the scan actually produced a file. `always()` uploaded a
+        # SARIF that was never written whenever an earlier step failed, adding a
+        # second "Path does not exist" error on top of the real one and burying
+        # it.
+        if: ${{ !cancelled() && steps.scan.conclusion == 'success' }}
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif

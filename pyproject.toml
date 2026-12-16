@@ -30,18 +30,14 @@ api = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
 # provider and every dlt config lookup tries to read Airflow's metadata
 # database. Keep it in its own group and its own virtualenv
 # (`make dags-venv`), which is also how the two images are split.
-dags = [
-    "apache-airflow==3.4.1",
-    "apache-airflow-providers-amazon>=9.15.0",
-    "apache-airflow-providers-postgres>=6.0.0",
-    # Not imported by any DAG. It is here because the official Airflow image
-    # ships it, and a provider that is merely *present* changes how DAGs parse:
-    # the Snowflake provider registers a `snowflake://` asset-URI validator, so
-    # an asset that looks fine without it is rejected with it. Checking DAGs
-    # against a smaller provider set than production runs is checking the wrong
-    # thing -- `scripts/check_dags.py` passed on exactly that mistake once.
-    "apache-airflow-providers-snowflake>=6.0.0",
-]
+# Only what the DAGs actually import. uv resolves every group into one lockfile
+# universe, so anything added here constrains dlt's resolution too, and Airflow
+# pins hard. The DAGs still have to parse against the image's *full* provider
+# set -- the Snowflake provider, which no DAG imports, registers a
+# `snowflake://` asset-URI validator that rejects assets accepted without it --
+# but the honest check for that is `dags-in-image` in CI, which runs
+# `check_dags.py` inside the built image rather than against this group.
+dags = ["apache-airflow==3.4.1", "apache-airflow-providers-amazon>=9.15.0"]
 dev = [
     "pytest>=8.3",
     "pytest-cov>=6.0",
