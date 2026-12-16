@@ -56,6 +56,18 @@ The vendored copy of `pg_replication` under
 `src/dataplatform/ingestion/vendor/` is byte-identical to upstream so it can be
 re-synced, and all platform behaviour lives outside it.
 
+### `init-replication` loads the first snapshot, and has to
+
+Postgres exports a consistent snapshot **only at the moment it creates the
+replication slot**. An `init-replication` that merely created the slot would
+throw that snapshot away, and the failure mode is a quiet one: the next
+`ingest-app-db` finds the slot already there, so no snapshot is offered to it,
+and the change stream begins at the slot's creation. You get a green run, an
+empty landing zone, and no error anywhere. This is not hypothetical -- it is
+what the first local end-to-end run did, and why `init-replication` now loads
+the snapshot itself. Run it once per environment before the first scheduled CDC
+load.
+
 ## Schema evolution
 
 The landing zone runs under this dlt schema contract:

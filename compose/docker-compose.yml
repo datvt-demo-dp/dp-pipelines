@@ -183,6 +183,19 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: ["airflow", "scheduler"]
+    # The Airflow image carries a HEALTHCHECK that curls localhost:8080, which
+    # only the api-server serves. Inherited unchanged it marks this container
+    # unhealthy forever -- 282 consecutive failures on the first run -- and any
+    # `depends_on: service_healthy` pointing at it would wait for something that
+    # never happens. `airflow jobs check --local` asks the metadata database
+    # whether *this* host has a live job of that type, which is the thing worth
+    # knowing. `hostname` is not on the image's PATH, so --local, not $(hostname).
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "SchedulerJob", "--local"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
     depends_on:
       airflow-init:
         condition: service_completed_successfully
@@ -190,6 +203,19 @@ services:
   airflow-dag-processor:
     <<: *airflow-common
     command: ["airflow", "dag-processor"]
+    # The Airflow image carries a HEALTHCHECK that curls localhost:8080, which
+    # only the api-server serves. Inherited unchanged it marks this container
+    # unhealthy forever -- 282 consecutive failures on the first run -- and any
+    # `depends_on: service_healthy` pointing at it would wait for something that
+    # never happens. `airflow jobs check --local` asks the metadata database
+    # whether *this* host has a live job of that type, which is the thing worth
+    # knowing. `hostname` is not on the image's PATH, so --local, not $(hostname).
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "DagProcessorJob", "--local"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
     depends_on:
       airflow-init:
         condition: service_completed_successfully
@@ -197,6 +223,19 @@ services:
   airflow-triggerer:
     <<: *airflow-common
     command: ["airflow", "triggerer"]
+    # The Airflow image carries a HEALTHCHECK that curls localhost:8080, which
+    # only the api-server serves. Inherited unchanged it marks this container
+    # unhealthy forever -- 282 consecutive failures on the first run -- and any
+    # `depends_on: service_healthy` pointing at it would wait for something that
+    # never happens. `airflow jobs check --local` asks the metadata database
+    # whether *this* host has a live job of that type, which is the thing worth
+    # knowing. `hostname` is not on the image's PATH, so --local, not $(hostname).
+    healthcheck:
+      test: ["CMD", "airflow", "jobs", "check", "--job-type", "TriggererJob", "--local"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
     depends_on:
       airflow-init:
         condition: service_completed_successfully
