@@ -1,28 +1,24 @@
 [project]
 name = "dataplatform"
 version = "0.1.0"
-description = "Ingestion tasks, mock sources and Airflow DAGs for the AWS + Snowflake data platform"
+description = "dlt ingestion tasks and Airflow DAGs for the AWS + Snowflake data platform"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # dlt and the destinations the landing zone writes to
     "dlt[duckdb,filesystem,parquet,s3,snowflake,sql_database]>=1.33.0,<2.0.0",
-    # pg_replication opens its own psycopg2 replication connection and the
-    # SQLAlchemy reflection it does must resolve `postgresql://` to psycopg2,
-    # so SQLAlchemy stays on 2.0 (2.1 defaults that URL to psycopg v3, whose
-    # connection object the source's type adapters reject).
-    "sqlalchemy>=2.0.30,<2.1",
-    "psycopg2-binary>=2.9.9",
+    # The pg_replication verified source. dlt distributes verified sources by
+    # copying them into your project; this one is packaged instead, so the three
+    # thousand lines of it are not sitting in front of this platform's own code.
+    # It carries its own psycopg2 and sqlalchemy<2.1 bounds, because those are
+    # facts about that source rather than about this project.
+    "dlt-source-pg-replication @ git+https://github.com/vuthanhdatt/dlt-source-pg-replication@v1.0.2",
     "requests>=2.32.0",
     "typer>=0.15.0",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "boto3>=1.35",
 ]
-
-[project.optional-dependencies]
-seeder = ["faker>=30.0"]
-api = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
 
 [dependency-groups]
 # Airflow is NOT in the default dev environment on purpose: when it is
@@ -44,20 +40,22 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-requests",
-    "httpx>=0.28",
     "duckdb>=1.1",
 ]
 
 [project.scripts]
 dataplatform = "dataplatform.ingestion.cli:app"
-# The seeder is a separate entry point rather than a subcommand: it writes to
-# the *source* database, and keeping it out of the ingestion CLI means nothing
-# that reads the source can accidentally be asked to write to it.
-dataplatform-seed = "dataplatform.seeder.cli:app"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# `dlt-source-pg-replication` is pinned to a git tag rather than to a version on
+# an index, and hatchling refuses a direct reference unless asked. Nothing is
+# published from this repository, so the usual reason to refuse -- an sdist on
+# PyPI that cannot be installed from PyPI -- does not apply.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dataplatform"]
@@ -65,7 +63,6 @@ packages = ["src/dataplatform"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["src/dataplatform/ingestion/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
@@ -75,7 +72,6 @@ ignore = ["B008"]
 python_version = "3.12"
 packages = ["dataplatform"]
 ignore_missing_imports = true
-exclude = ["src/dataplatform/ingestion/vendor/"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

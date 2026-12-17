@@ -1,9 +1,14 @@
 """Change data capture from the application Postgres database.
 
-Wraps the vendored `pg_replication` verified source. Postgres logical
-replication (the built-in `pgoutput` plugin) is the mechanism, so inserts,
-updates *and* hard deletes all reach the landing zone -- a timestamp cursor
-would silently miss deletes and any change that is overwritten between runs.
+Wraps the `pg_replication` verified source, which is installed from
+`vuthanhdatt/dlt-source-pg-replication` rather than copied in here -- dlt ships
+verified sources by copying them into your project, and three thousand lines of
+somebody else's code in front of this file is not what the repository is about.
+
+Postgres logical replication (the built-in `pgoutput` plugin) is the mechanism,
+so inserts, updates *and* hard deletes all reach the landing zone -- a timestamp
+cursor would silently miss deletes and any change that is overwritten between
+runs.
 
 Every run reads the changes committed since the previous run and stops, so the
 Airflow task is an ordinary scheduled batch rather than a long-lived process.
@@ -20,8 +25,7 @@ from typing import Any
 from dlt.common.schema.typing import TColumnSchema
 from dlt.extract.resource import DltResource
 from dlt.sources.credentials import ConnectionStringCredentials
-
-from dataplatform.ingestion.vendor.pg_replication import (
+from pg_replication import (
     init_replication,
     replication_resource,
     replication_slot_exists,

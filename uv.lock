@@ -807,21 +807,11 @@ source = { editable = "." }
 dependencies = [
     { name = "boto3" },
     { name = "dlt", extra = ["duckdb", "filesystem", "parquet", "s3", "snowflake", "sql-database"] },
-    { name = "psycopg2-binary" },
+    { name = "dlt-source-pg-replication" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "requests" },
-    { name = "sqlalchemy" },
     { name = "typer" },
-]
-
-[package.optional-dependencies]
-api = [
-    { name = "fastapi" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-seeder = [
-    { name = "faker" },
 ]
 
 [package.dev-dependencies]
@@ -831,7 +821,6 @@ dags = [
 ]
 dev = [
     { name = "duckdb" },
-    { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -843,17 +832,12 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "dlt", extras = ["duckdb", "filesystem", "parquet", "s3", "snowflake", "sql-database"], specifier = ">=1.33.0,<2.0.0" },
-    { name = "faker", marker = "extra == 'seeder'", specifier = ">=30.0" },
-    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
-    { name = "psycopg2-binary", specifier = ">=2.9.9" },
+    { name = "dlt-source-pg-replication", git = "https://github.com/vuthanhdatt/dlt-source-pg-replication?rev=v1.0.2" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "requests", specifier = ">=2.32.0" },
-    { name = "sqlalchemy", specifier = ">=2.0.30,<2.1" },
     { name = "typer", specifier = ">=0.15.0" },
-    { name = "uvicorn", extras = ["standard"], marker = "extra == 'api'", specifier = ">=0.32" },
 ]
-provides-extras = ["seeder", "api"]
 
 [package.metadata.requires-dev]
 dags = [
@@ -862,7 +846,6 @@ dags = [
 ]
 dev = [
     { name = "duckdb", specifier = ">=1.1" },
-    { name = "httpx", specifier = ">=0.28" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
@@ -953,6 +936,16 @@ sql-database = [
 ]
 
 [[package]]
+name = "dlt-source-pg-replication"
+version = "1.0.2"
+source = { git = "https://github.com/vuthanhdatt/dlt-source-pg-replication?rev=v1.0.2#2ceaee1fbece2a5fcc5e1b458cde16e891bcbc3f" }
+dependencies = [
+    { name = "dlt" },
+    { name = "psycopg2-binary" },
+    { name = "sqlalchemy" },
+]
+
+[[package]]
 name = "dnspython"
 version = "2.9.2"
 source = { registry = "https://pypi.org/simple" }
@@ -987,18 +980,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c0/4d/f5e9d9de19f4b8f9e33d802fe3efb0ef96e88d4d6d45d604f335bef2f1ef/email_validator-2.4.0.tar.gz", hash = "sha256:be487bc50bc3bd832a98515a55a15649d9bec06d954fa178663190714b6c4ee1", size = 55168, upload-time = "2026-11-14T20:21:28.125Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b8/8b/99e715c59560afa0bf68f21ed16eec794d94293945f57934b70c5255d741/email_validator-2.4.0-py3-none-any.whl", hash = "sha256:4454e41c4e1c6b6caee34a1dc71d5e736791562be8fd179b02e298f796522684", size = 36810, upload-time = "2026-11-14T20:21:27.14Z" },
-]
-
-[[package]]
-name = "faker"
-version = "40.69.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/72/22/c373b8a022703829f3aafe5dbc800b47d465b35626dcddea7a61004b1480/faker-40.69.0.tar.gz", hash = "sha256:1ccba55ab7fcdd47cff18d9e6454130e700b3785c2d4723d66c8180e4883665e", size = 2043132, upload-time = "2026-12-02T18:34:45.463Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/62/ba061ce0b3bf5e107d636591b3d03fb4b3511f5595ab863ff0b831e1a70f/faker-40.69.0-py3-none-any.whl", hash = "sha256:3e6b21ef41b436474114ea2a6bd31ed835c23a68e80ba69ca4ef341c9578401c", size = 2075094, upload-time = "2026-12-02T18:34:43.601Z" },
 ]
 
 [[package]]

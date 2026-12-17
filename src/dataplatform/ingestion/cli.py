@@ -15,7 +15,6 @@ from typing import Annotated
 import typer
 
 from dataplatform.ingestion.pipelines import IngestionResult, run_ads_api, run_app_db_cdc
-from dataplatform.ingestion.pipelines import init_app_db_replication as _init_replication
 from dataplatform.ingestion.settings import Settings, get_settings
 from dataplatform.notify import DiscordNotifier
 
@@ -78,29 +77,6 @@ def _run(settings: Settings, label: str, func: object, **kwargs: object) -> None
 Verbose = Annotated[bool, typer.Option("--verbose", "-v", help="Log at DEBUG level.")]
 
 
-@app.command("init-replication")
-def init_replication_command(
-    reset: Annotated[
-        bool,
-        typer.Option("--reset", help="Drop and recreate the slot and publication first."),
-    ] = False,
-    verbose: Verbose = False,
-) -> None:
-    """Creates the publication and slot and lands the initial snapshot.
-
-    Run once per environment, before the first scheduled CDC load. The snapshot
-    is loaded here because Postgres only exports one when the slot is created:
-    skip it and the landing zone never sees anything that existed beforehand.
-    """
-    _configure_logging(verbose)
-    settings = get_settings()
-    result = _init_replication(settings, reset=reset)
-    if result is None:
-        typer.echo("Replication was already initialised; nothing to load.")
-        return
-    typer.echo(f"Replication initialised. {result.summary}")
-
-
 @app.command("ingest-app-db")
 def ingest_app_db(
     reset: Annotated[
@@ -109,7 +85,14 @@ def ingest_app_db(
     ] = False,
     verbose: Verbose = False,
 ) -> None:
-    """Lands application-database changes (CDC) in the append-only landing zone."""
+    """Lands application-database changes (CDC) in the append-only landing zone.
+
+    The first run against a fresh database also creates the publication and slot
+    and loads the initial snapshot; there is no separate bootstrap command.
+    `--reset` does that again from scratch, which is useful locally and
+    destructive anywhere else: the landing zone gains a second full copy of
+    every table.
+    """
     _configure_logging(verbose)
     _run(get_settings(), "app_db_cdc", run_app_db_cdc, reset=reset)
 

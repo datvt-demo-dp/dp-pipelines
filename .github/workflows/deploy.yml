@@ -30,7 +30,9 @@ jobs:
     env:
       ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_TAG: ${{ inputs.image_tag != '' && inputs.image_tag || format('sha-{0}', github.sha) }}
-      REGISTRY: ghcr.io/${{ github.repository_owner }}
+      # ghcr.io/<owner>/data-platform-pipelines: the path CI publishes to and
+      # the path the Terraform in data-platform-infra pulls from.
+      REGISTRY: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
 
@@ -46,8 +48,8 @@ jobs:
       - name: Confirm the image exists before touching anything
         run: |
           set -euo pipefail
-          for image in ingestion mock-ads-api airflow; do
-            ref="${REGISTRY}/data-platform-${image}:${IMAGE_TAG}"
+          for image in ingestion airflow; do
+            ref="${REGISTRY}/${image}:${IMAGE_TAG}"
             echo "Checking ${ref}"
             docker manifest inspect "$ref" > /dev/null
           done
@@ -61,23 +63,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The simulated sources are deployed from their own repository, which owns
+      # their images. Nothing here touches ${ENVIRONMENT}-appdb-seeder or
+      # ${ENVIRONMENT}-ads-api.
       - name: Point the ingestion task definition at the new image
         run: |
           ./scripts/deploy_image.sh \
             "${ENVIRONMENT}-ingestion" ingestion \
-            "${REGISTRY}/data-platform-ingestion:${IMAGE_TAG}"
-
-      - name: Point the seeder task definition at the new image
-        run: |
-          ./scripts/deploy_image.sh \
-            "${ENVIRONMENT}-appdb-seeder" seeder \
-            "${REGISTRY}/data-platform-ingestion:${IMAGE_TAG}"
-
-      - name: Point the mock advertising API at the new image
-        run: |
-          ./scripts/deploy_image.sh \
-            "${ENVIRONMENT}-mock-ads-api" mock-ads-api \
-            "${REGISTRY}/data-platform-mock-ads-api:${IMAGE_TAG}"
+            "${REGISTRY}/ingestion:${IMAGE_TAG}"
 
       - name: Point the Airflow task definitions at the new image
         run: |
@@ -85,7 +78,7 @@ jobs:
           for family in airflow-apiserver airflow-core; do
             ./scripts/deploy_image.sh \
               "${ENVIRONMENT}-${family}" "${family#airflow-}" \
-              "${REGISTRY}/data-platform-airflow:${IMAGE_TAG}" || true
+              "${REGISTRY}/airflow:${IMAGE_TAG}" || true
           done
 
       # Kept in step with the image even when the environment serves DAGs from
@@ -100,7 +93,11 @@ jobs:
         run: |
           set -euo pipefail
           cluster="${ENVIRONMENT}-data-platform"
-          for service in airflow-apiserver airflow-core mock-ads-api appdb-seeder; do
+          # Airflow only. `appdb-seeder` was in this list and is not a service
+          # -- it never was, it is a task definition -- so `update-service`
+          # answered ServiceNotFoundException and `set -e` ended the deploy
+          # right here, after the task definitions had already been changed.
+          for service in airflow-apiserver airflow-core; do
             echo "Rolling ${service}"
             aws ecs update-service \
               --cluster "$cluster" \

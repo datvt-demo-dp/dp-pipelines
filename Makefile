@@ -62,12 +62,13 @@ check: lint test check-dags ## Everything CI runs, bar the integration tests
 
 # --- local stack -----------------------------------------------------------
 .PHONY: up
-up: ## Build and start the local stack (Postgres, Floci, mock API, Airflow, Metabase)
+up: ## Build and start the local stack (Postgres, Floci, simulators, Airflow, Metabase)
+	$(COMPOSE) pull --quiet --ignore-buildable
 	$(COMPOSE) up -d --build
 	@echo
 	@echo "  Airflow   http://localhost:$${AIRFLOW_PORT:-8081}"
 	@echo "  Metabase  http://localhost:$${METABASE_PORT:-3000}"
-	@echo "  Ads API   http://localhost:$${ADS_API_PORT:-8080}/docs"
+	@echo "  Ads API   http://localhost:$${ADS_API_PORT:-8000}/docs"
 	@echo "  Floci     http://localhost:$${FLOCI_PORT:-4566}/_floci/ui"
 	@echo "  Postgres  $(APPDB_DSN)"
 
@@ -97,7 +98,7 @@ ingest-app-db: $(VENV) ## Run the CDC pipeline against the local stack, into Duc
 .PHONY: ingest-ads
 ingest-ads: $(VENV) ## Run the advertising pipeline against the local stack, into DuckDB
 	DP_ENVIRONMENT=local DP_DESTINATION=duckdb \
-		DP_ADS_API_BASE_URL=http://localhost:$${ADS_API_PORT:-8080} \
+		DP_ADS_API_BASE_URL=http://localhost:$${ADS_API_PORT:-8000} \
 		DP_ADS_API_KEY=$${ADS_API_KEY:-local-dev-key} \
 		$(VENV)/bin/dataplatform ingest-ads -v
 
@@ -106,6 +107,16 @@ landing: $(VENV) ## Show what is in the local DuckDB landing zone
 	$(PY) scripts/show_landing.py
 
 .PHONY: evolve-schema
-evolve-schema: $(VENV) ## Add a column to the source database, to demo schema evolution
-	APPDB_DSN="$(APPDB_DSN)" $(PY) -m dataplatform.seeder.cli add-column \
-		--table users --column marketing_opt_in --type text
+evolve-schema: ## Add a column to the source database, to demo schema evolution
+	@# The seeder lives in vuthanhdatt/data-platform-simulators; the next
+	@# `make ingest-app-db` adopts the column without any change here, which is
+	@# the whole demonstration.
+	docker compose -f compose/docker-compose.yml run --rm --no-deps \
+		-e APPDB_DSN=postgresql://postgres:postgres@postgres:5432/appdb \
+		appdb-seeder add-column --table users --column marketing_opt_in --type text
+
+.PHONY: seed
+seed: ## Generate one more round of source activity by hand
+	docker compose -f compose/docker-compose.yml run --rm --no-deps \
+		-e APPDB_DSN=postgresql://postgres:postgres@postgres:5432/appdb \
+		appdb-seeder run --rounds 1 --signups 40

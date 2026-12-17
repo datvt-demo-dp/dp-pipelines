@@ -105,11 +105,22 @@ def load_append_only(
 
 
 def landed_row_counts(pipeline: dlt.Pipeline) -> dict[str, int]:
-    """Row counts of the last normalize step, keyed by table."""
+    """Row counts of the last normalize step, keyed by table.
+
+    dlt's own bookkeeping tables are excluded. `_dlt_pipeline_state` gets a row
+    whenever the run advanced the pipeline's state -- which a CDC run does every
+    time it flushes the replication slot, changes or no changes -- so counting it
+    makes a genuinely empty run report that it landed something. That is the one
+    number anybody reads to decide whether a pipeline is doing anything.
+    """
     normalize_info = pipeline.last_trace.last_normalize_info if pipeline.last_trace else None
     if normalize_info is None:
         return {}
-    return dict(normalize_info.row_counts)
+    return {
+        table: count
+        for table, count in normalize_info.row_counts.items()
+        if not table.startswith("_dlt")
+    }
 
 
 def summarise(load_info: LoadInfo, tables: Sequence[str] | None = None) -> str:

@@ -1,8 +1,15 @@
-"""End-to-end CDC: inserts, updates, hard deletes and schema evolution.
+"""End-to-end CDC: bootstrap, inserts, updates, hard deletes, schema evolution.
 
 Runs against a real Postgres with `wal_level=logical` (the compose stack
-locally, a service container in CI) and lands into DuckDB, so the whole
-ingestion path is executed without needing Snowflake credentials.
+locally, a container in CI) and lands into DuckDB, so the whole ingestion path
+is executed without needing Snowflake credentials.
+
+Every test here starts from a database with no publication and no replication
+slot, because that is now the only way CDC is ever set up: there is no
+`init-replication` command and no bootstrap DAG. The first scheduled run creates
+the slot and loads the snapshot Postgres exports with it, and if that stopped
+being true the failure would be silent -- green runs against an empty landing
+zone -- so it is asserted rather than assumed.
 """
 
 from __future__ import annotations
@@ -82,6 +89,12 @@ def _execute(dsn: str, *statements: str) -> None:
                 cursor.execute(statement)
 
 
+def _slot_exists(dsn: str, slot_name: str) -> bool:
+    with psycopg2.connect(dsn) as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM pg_replication_slots WHERE slot_name = %s", (slot_name,))
+        return cursor.fetchone() is not None
+
+
 def _landed(settings: Settings, columns: str = "*") -> list[dict[str, Any]]:
     with duckdb.connect(settings.duckdb_path, read_only=True) as connection:
         relation = connection.sql(
@@ -92,10 +105,21 @@ def _landed(settings: Settings, columns: str = "*") -> list[dict[str, Any]]:
         return [dict(zip(names, row, strict=True)) for row in relation.fetchall()]
 
 
-def test_initial_snapshot_lands_existing_rows(settings: Settings) -> None:
+def test_the_first_run_sets_replication_up_by_itself(settings: Settings, appdb_dsn: str) -> None:
+    """No bootstrap step: a scheduled run against a fresh database is enough.
+
+    Postgres exports a consistent snapshot *only* at the moment it creates the
+    slot, so the run that creates the slot is the only run that can load the
+    pre-existing rows. Asserting the slot's absence beforehand is the point --
+    otherwise this test would pass against an environment somebody had already
+    prepared, which is exactly the situation it exists to rule out.
+    """
+    assert not _slot_exists(appdb_dsn, settings.replication_slot)
+
     result = run_app_db_cdc(settings)
 
     assert result.initial_snapshot is True
+    assert _slot_exists(appdb_dsn, settings.replication_slot)
     rows = _landed(settings, "user_id, email, plan")
     assert sorted(row["user_id"] for row in rows) == [1, 2]
 

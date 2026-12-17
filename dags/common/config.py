@@ -48,16 +48,6 @@ class PlatformConfig:
     dbt_container: str = field(
         default_factory=lambda: os.environ.get("DP_DBT_CONTAINER", "dbt-runner")
     )
-    #: The seeder writes to the *source* database, so it is a separate task
-    #: definition with a separate entry point: nothing that reads the source can
-    #: accidentally be asked to write to it.
-    seeder_task_definition: str = field(
-        default_factory=lambda: os.environ.get("DP_SEEDER_TASK_DEFINITION", "local-appdb-seeder")
-    )
-    seeder_container: str = field(
-        default_factory=lambda: os.environ.get("DP_SEEDER_CONTAINER", "seeder")
-    )
-
     log_group: str = field(
         default_factory=lambda: os.environ.get("DP_TASK_LOG_GROUP", "/aws/ecs/local")
     )

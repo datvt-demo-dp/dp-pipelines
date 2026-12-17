@@ -6,8 +6,14 @@ platform.
 | Repository | Holds |
 | --- | --- |
 | [`data-platform-infra`](https://github.com/il-demo-datvt/data-platform-infra) | Terraform for AWS and Snowflake |
-| **`data-platform-pipelines`** | this repository: dlt ingestion, mock sources, Airflow |
+| **`data-platform-pipelines`** | this repository: dlt ingestion and Airflow |
 | [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests and the `dbt-runner` image |
+| [`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators) | the simulated sources: a mock ad API and an app-database seeder |
+| [`dlt-source-pg-replication`](https://github.com/vuthanhdatt/dlt-source-pg-replication) | the `pg_replication` verified source, packaged |
+
+The last two are deliberately not here. A reader opening this repository should
+find a CDC pipeline, a landing zone and a set of DAGs -- not three thousand
+lines of vendored source and a fake ad server standing in front of them.
 
 ## What it does
 
@@ -52,21 +58,29 @@ schema in between, turning every table append-only and clearing the
 `primary_key` and `nullable` hints stay, because rewriting them makes the next
 extract look like a column change to the `data_type: freeze` contract.
 
-The vendored copy of `pg_replication` under
-`src/dataplatform/ingestion/vendor/` is byte-identical to upstream so it can be
-re-synced, and all platform behaviour lives outside it.
+`pg_replication` itself is installed, not vendored. dlt distributes verified
+sources by copying them into your project; this one is packaged in
+[`dlt-source-pg-replication`](https://github.com/vuthanhdatt/dlt-source-pg-replication)
+and pinned to a tag, so its three thousand unmodified lines are a dependency
+rather than something to read past.
 
-### `init-replication` loads the first snapshot, and has to
+## There is no CDC setup step
 
-Postgres exports a consistent snapshot **only at the moment it creates the
-replication slot**. An `init-replication` that merely created the slot would
-throw that snapshot away, and the failure mode is a quiet one: the next
-`ingest-app-db` finds the slot already there, so no snapshot is offered to it,
-and the change stream begins at the slot's creation. You get a green run, an
-empty landing zone, and no error anywhere. This is not hypothetical -- it is
-what the first local end-to-end run did, and why `init-replication` now loads
-the snapshot itself. Run it once per environment before the first scheduled CDC
-load.
+The first `ingest_app_db` run against a fresh database creates the publication
+and the replication slot and loads the initial snapshot. There is no
+`init-replication` command, no bootstrap DAG and nothing to remember.
+
+That is not only convenience. Postgres exports a consistent snapshot **only at
+the moment it creates the slot**, so the run that creates the slot is the only
+run that can load what existed beforehand. A separate bootstrap step that
+created the slot and discarded its snapshot would leave the landing zone
+permanently missing the past, and every run after it would succeed with nothing
+to do: a green pipeline over an empty table, with no error anywhere. That is not
+hypothetical -- it is what the first local end-to-end run of this platform did.
+
+`test_the_first_run_sets_replication_up_by_itself` asserts the slot is absent
+before the run and present after it, because a silent failure needs a loud
+test.
 
 ## Schema evolution
 
@@ -84,11 +98,16 @@ Try it:
 
 ```bash
 make up                 # start the local stack
-make ingest-app-db      # first load: snapshot + changes
+make ingest-app-db      # first load: creates the slot, lands the snapshot
 make evolve-schema      # ALTER TABLE app.users ADD COLUMN marketing_opt_in
 make ingest-app-db      # the new column appears
 make landing            # see it
 ```
+
+`make evolve-schema` runs the seeder from the simulators repository. Adding the
+column is the *source system's* business, which is why it is a one-line command
+over there rather than a DAG in here. Nothing in this repository changes, and
+that is the demonstration.
 
 `_dlt_lsn` and `_dlt_deleted_ts` are declared on the initial-snapshot resources
 as well as the change stream, so the landing schema is identical from the very
@@ -108,10 +127,7 @@ src/dataplatform/
     cli.py               one entry point for every containerised task
     sources/
       app_db_cdc.py      Postgres logical replication
-      ads_api.py         retrying, paginating API client + dlt source
-    vendor/pg_replication/   unmodified dlt verified source
-  mock_ads_api/          FastAPI stand-in for an ad platform
-  seeder/                the simulated application database
+      ads_api.py         dlt rest_api config: cursor, auth, restatement window
   notify.py              Discord notifications
 dags/                    Airflow 3 DAGs, asset-scheduled
 docker/                  one Dockerfile per image
@@ -126,7 +142,7 @@ Requires Docker, [`uv`](https://docs.astral.sh/uv/) and Python 3.12.
 
 ```bash
 make install        # development virtualenv
-make up             # Postgres, Floci, mock API, Airflow, Metabase, seeder
+make up             # Postgres, Floci, simulators, Airflow, Metabase
 make check          # lint, type-check, tests, DAG import check
 ```
 
@@ -134,7 +150,7 @@ make check          # lint, type-check, tests, DAG import check
 | --- | --- |
 | Airflow | <http://localhost:8081> (no login locally) |
 | Metabase | <http://localhost:3000> |
-| Advertising API | <http://localhost:8080/docs> |
+| Advertising API | <http://localhost:8000/docs> |
 | Floci (local AWS) | <http://localhost:4566/_floci/ui> |
 | Postgres | `postgresql://postgres:postgres@localhost:55432/appdb` |
 
@@ -156,11 +172,15 @@ this package with `--no-deps`, since the DAGs import only
 
 ### Pinned versions worth knowing about
 
-* **SQLAlchemy is pinned to 2.0.** `pg_replication` opens its own psycopg2
-  replication connection from the DSN, so the DSN must be a bare
-  `postgresql://` URL — and SQLAlchemy must resolve that URL to psycopg2 too.
-  SQLAlchemy 2.1 made psycopg v3 the default for it, and the source's type
-  adapters reject a psycopg v3 connection.
+* **`dlt-source-pg-replication` is pinned to a git tag**, not to a version on
+  an index — it is published nowhere else. `uv.lock` pins the commit as well, so
+  the tag moving would not silently change a build.
+* **SQLAlchemy is pinned to 2.0**, by that package rather than by this one,
+  because it is a fact about that source: it opens its own psycopg2 replication
+  connection from the DSN, so the DSN must be a bare `postgresql://` URL — and
+  SQLAlchemy must resolve that URL to psycopg2 too. SQLAlchemy 2.1 made psycopg
+  v3 the default for it, and the source's type adapters reject a psycopg v3
+  connection.
 * **The DuckDB file must not be named after the dataset.** DuckDB takes its
   catalog name from the file name, so `landing.duckdb` + dataset `landing`
   makes every qualified reference ambiguous. Hence `warehouse.duckdb`.
@@ -169,14 +189,17 @@ this package with `--no-deps`, since the DAGs import only
 
 | DAG | Schedule | Does |
 | --- | --- | --- |
-| `seed_appdb` | every 30 min | generates activity in the simulated source |
-| `ingest_app_db` | hourly | CDC into the landing zone |
+| `ingest_app_db` | hourly | CDC into the landing zone; sets replication up on its first run |
 | `ingest_ads_api` | every 6h | campaigns and daily insights |
 | `transform_dbt` | on both landing assets | `dbt snapshot`, `dbt build`, source freshness |
-| `ops_init_replication` | manual | creates the publication and slot |
-| `ops_reset_replication` | manual | recreates the slot and reloads the snapshot |
 | `ops_dbt_full_refresh` | manual | rebuilds every incremental model |
-| `ops_schema_evolution_demo` | manual | adds a source column, then lands it |
+
+Four DAGs, and three of them are the platform. There used to be eight. The
+others seeded the simulated source, bootstrapped the replication slot, reset it,
+and added a column to demonstrate schema evolution -- all of which are things
+done *to* this platform rather than *by* it. The slot now sets itself up, and
+the source-system jobs live with the source system, in the simulators
+repository. What is left in Airflow is the work.
 
 `transform_dbt` is scheduled on **assets**, not a clock: it starts when both
 ingestion DAGs have refreshed their landing zone, so it never races a slow load.
@@ -205,8 +228,16 @@ The tests that matter most prove the claims this platform makes:
 * a hard delete stays as a row carrying `_dlt_deleted_ts`;
 * a new source column is adopted and older rows keep `NULL`;
 * `_dlt_lsn` exists from the first load, before any change arrives;
-* a restated advertising day lands as an extra row, not an overwrite;
-* pagination, 429 with `Retry-After`, 5xx retry and auth failure all behave.
+* the first CDC run really does create the slot it needs
+  (`test_the_first_run_sets_replication_up_by_itself`);
+* a restated advertising day lands as an **extra** row, with both revisions
+  still present (`test_restated_days_land_as_extra_rows`);
+* the second ads run asks for a window starting `lookback_days` *before* its own
+  cursor, which is the only way a restatement is ever requested again;
+* pagination and a retried 429 are asserted on the HTTP traffic, against a
+  stand-in API served on a real socket -- not on a mock of dlt. dlt builds its
+  own session with its own urllib3 retry policy, and that policy is half of what
+  is being tested.
 
 ## CI/CD
 
@@ -215,9 +246,16 @@ feature/* ──PR──► nonprod ──(merge: deploy nonprod)──► PR �
 ```
 
 CI runs lint, type-check, the full test suite against a real Postgres, the DAG
-import check, and builds all three images. A pull request builds images but
-never publishes them. A push publishes to `ghcr.io/il-demo-datvt/` tagged
-`sha-<commit>` plus the branch, and Trivy results go to code scanning.
+import check, and builds both images. A pull request builds images but never
+publishes them. A push publishes to
+`ghcr.io/il-demo-datvt/data-platform-pipelines/<name>` tagged `sha-<commit>`
+plus the branch, and Trivy results go to code scanning.
+
+That package path matters and was wrong for a while: CI published to
+`ghcr.io/il-demo-datvt/data-platform-<name>` while the Terraform in the infra
+repository pulled `.../data-platform-pipelines/<name>`. Every task definition
+pointed at an image that did not exist, and nothing would have found out until
+the first real deploy.
 
 Deploys assume an AWS role through **GitHub OIDC**; there are no long-lived AWS
 keys. A deploy only swaps the image in each ECS task-definition family —

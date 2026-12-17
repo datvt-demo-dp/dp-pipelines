@@ -149,8 +149,6 @@ jobs:
         include:
           - name: ingestion
             dockerfile: docker/ingestion/Dockerfile
-          - name: mock-ads-api
-            dockerfile: docker/mock-ads-api/Dockerfile
           - name: airflow
             dockerfile: docker/airflow/Dockerfile
     steps:
@@ -188,7 +186,13 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}
+          # `github.repository` and not `repository_owner`, so the package is
+          # ghcr.io/<owner>/data-platform-pipelines/<name>. That is the path the
+          # Terraform in data-platform-infra pulls from; publishing to
+          # ghcr.io/<owner>/data-platform-<name> instead -- as this did -- means
+          # every task definition points at an image that does not exist, and
+          # nothing finds out until a deploy.
+          images: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           tags: |
             type=sha,format=long,prefix=sha-
             type=ref,event=branch
@@ -215,7 +219,7 @@ jobs:
         id: scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/data-platform-${{ matrix.name }}:sha-${{ github.sha }}
+          image-ref: ghcr.io/${{ github.repository }}/${{ matrix.name }}:sha-${{ github.sha }}
           format: sarif
           output: trivy-${{ matrix.name }}.sarif
           severity: CRITICAL,HIGH

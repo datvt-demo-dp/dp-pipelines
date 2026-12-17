@@ -3,6 +3,12 @@
 Runs hourly. Each run reads the changes committed since the previous run and
 stops, so a missed run is caught up by the next one without any backfill: the
 replication slot holds the WAL until it is confirmed.
+
+The *first* run against a fresh environment also creates the publication and the
+slot and lands the initial snapshot, which is why there is no bootstrap DAG
+beside this one. Postgres exports a consistent snapshot only at the moment it
+creates the slot, so the run that creates it is the only run that can load what
+existed beforehand.
 """
 
 from __future__ import annotations

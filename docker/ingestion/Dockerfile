@@ -1,4 +1,4 @@
-# Ingestion image: every dlt pipeline and the application-database simulator.
+# Ingestion image: every dlt pipeline.
 #
 # One image, one entry point. Airflow overrides only the container command, so a
 # new pipeline needs no new image and no new task definition, and anything
@@ -20,11 +20,11 @@ WORKDIR /app
 # Dependencies first, so a source-only change does not reinstall the world.
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project --no-dev --extra seeder
+    uv sync --locked --no-install-project --no-dev
 
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --extra seeder
+    uv sync --locked --no-dev
 
 
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS runtime

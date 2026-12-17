@@ -68,9 +68,15 @@ class Settings(BaseSettings):
     replication_publication: str = "dp_app_pub"
 
     # --- source: advertising API -----------------------------------------
-    ads_api_base_url: str = "http://localhost:8080"
+    ads_api_base_url: str = "http://localhost:8000"
     ads_api_key: SecretStr | None = None
     ads_api_page_size: int = Field(default=100, ge=1, le=1000)
+    # Days of already-ingested history the daily-stats resource re-reads on
+    # every run. Ad platforms restate spend and conversions for several days
+    # after the fact, and the landing zone keeps every version, so this is the
+    # window in which a correction can still be caught. Zero would mean trusting
+    # the first number the API ever gave for a day.
+    ads_api_lookback_days: int = Field(default=7, ge=0, le=90)
 
     # --- observability ----------------------------------------------------
     discord_webhook_url: SecretStr | None = None
