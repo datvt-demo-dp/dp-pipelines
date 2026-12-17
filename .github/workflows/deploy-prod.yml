@@ -23,6 +23,10 @@ permissions:
   contents: read
   id-token: write
   packages: read
+  # `checks: read` is what the wait-for-CI gate below needs. Without it the
+  # GITHUB_TOKEN cannot list check runs on a private repository, the gate 403s,
+  # and the deploy fails before it has looked at anything.
+  checks: read
 
 jobs:
   wait-for-ci:
