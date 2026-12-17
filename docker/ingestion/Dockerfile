@@ -15,6 +15,13 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 
+# `dlt-source-pg-replication` is pinned to a git tag, and the uv image carries no
+# git -- `uv sync` fails in the builder without this. Builder stage only: the
+# runtime image below starts from a clean base and never sees it.
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Dependencies first, so a source-only change does not reinstall the world.
