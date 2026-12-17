@@ -21,7 +21,7 @@ class PlatformConfig:
     """Everything a DAG needs to launch an ECS task."""
 
     environment: str = field(default_factory=lambda: os.environ.get("DP_ENVIRONMENT", "local"))
-    aws_region: str = field(default_factory=lambda: os.environ.get("AWS_REGION", "ap-southeast-1"))
+    aws_region: str = field(default_factory=lambda: os.environ.get("AWS_REGION", "ap-southeast-2"))
     aws_conn_id: str = field(
         default_factory=lambda: os.environ.get("DP_AWS_CONN_ID", "aws_default")
     )

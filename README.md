@@ -269,7 +269,7 @@ a required reviewer.
 | --- | --- | --- |
 | `AWS_DEPLOY_ROLE_ARN` | environment secret | role GitHub OIDC assumes |
 | `DISCORD_WEBHOOK_URL` | repository secret | failure notifications |
-| `AWS_REGION` | repository variable | defaults to `ap-southeast-1` |
+| `AWS_REGION` | repository variable | defaults to `ap-southeast-2` |
 | `DOCKERHUB_USERNAME` | repository secret | optional, see below |
 | `DOCKERHUB_TOKEN` | repository secret | optional, see below |
 | `AIRFLOW_BASE_IMAGE` | repository variable | optional; overrides the Airflow base, for a mirror you control |
