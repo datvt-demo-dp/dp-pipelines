@@ -36,6 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Before the check below, not after: the images are private, so inspecting
+      # a manifest without credentials is `unauthorized`, which reads like a
+      # missing image.
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       # No long-lived AWS keys anywhere: GitHub's OIDC token is exchanged for a
       # short-lived role session scoped to this repository and environment.
       - name: Assume the deployment role
@@ -53,15 +63,6 @@ jobs:
             echo "Checking ${ref}"
             docker manifest inspect "$ref" > /dev/null
           done
-        env:
-          DOCKER_CONFIG: ${{ runner.temp }}/.docker
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       # The simulated sources are deployed from their own repository, which owns
       # their images. Nothing here touches ${ENVIRONMENT}-appdb-seeder or
