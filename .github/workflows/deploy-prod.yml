@@ -1,8 +1,10 @@
 name: Deploy prod
 
+# Manual only, until the approval gate can actually be enforced. This used to
+# fire on every push to `main`; the organisation's plan cannot hold a required
+# reviewer, so nothing stood between a merge and production. Changes prove
+# themselves on nonprod first, and prod is a deliberate act.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       image_tag:

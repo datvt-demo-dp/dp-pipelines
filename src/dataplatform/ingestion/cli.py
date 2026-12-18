@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sys
 import traceback
+from collections.abc import Callable
 from typing import Annotated
 
 import typer
@@ -46,15 +47,31 @@ def _notifier(settings: Settings) -> DiscordNotifier:
     )
 
 
+def _notify_safely(send: Callable[[], object]) -> None:
+    """Runs a notification and swallows its failure.
+
+    A notifier that raises inside the error path replaces the real exception in
+    the task's log with "Could not post to Discord", which hides the cause of
+    the failure it was reporting. Alerting is best-effort; the pipeline's own
+    result is not.
+    """
+    try:
+        send()
+    except Exception:
+        logger.warning("Could not send the notification", exc_info=True)
+
+
 def _report(settings: Settings, result: IngestionResult) -> None:
     tables = ", ".join(f"{name}={count}" for name, count in sorted(result.row_counts.items()))
     logger.info("%s finished: %s | %s", result.pipeline_name, result.summary, tables or "no rows")
     if settings.notify_on_success:
-        _notifier(settings).success(
-            f"Ingestion succeeded: {result.pipeline_name}",
-            result.summary,
-            rows=str(result.total_rows),
-            tables=tables or "none",
+        _notify_safely(
+            lambda: _notifier(settings).success(
+                f"Ingestion succeeded: {result.pipeline_name}",
+                result.summary,
+                rows=str(result.total_rows),
+                tables=tables or "none",
+            )
         )
 
 
@@ -64,11 +81,15 @@ def _run(settings: Settings, label: str, func: object, **kwargs: object) -> None
         result = func(settings, **kwargs)  # type: ignore[operator]
     except Exception as exc:
         logger.exception("%s failed", label)
-        _notifier(settings).failure(
-            f"Ingestion failed: {label}",
-            f"```\n{traceback.format_exc()[-1500:]}\n```",
-            error=type(exc).__name__,
-            destination=settings.destination,
+        description = f"```\n{traceback.format_exc()[-1500:]}\n```"
+        error_name = type(exc).__name__
+        _notify_safely(
+            lambda: _notifier(settings).failure(
+                f"Ingestion failed: {label}",
+                description,
+                error=error_name,
+                destination=settings.destination,
+            )
         )
         raise typer.Exit(code=1) from exc
     _report(settings, result)

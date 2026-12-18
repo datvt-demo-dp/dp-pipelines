@@ -111,3 +111,25 @@ def test_long_description_is_truncated() -> None:
     payload = Notification(title="t", description="x" * (MAX_DESCRIPTION + 500)).to_payload("bot")
     assert len(payload["embeds"][0]["description"]) == MAX_DESCRIPTION  # type: ignore[index]
     assert payload["embeds"][0]["description"].endswith("...")  # type: ignore[index]
+
+
+@pytest.mark.parametrize("value", ["replace-me", "not a url"])
+def test_a_webhook_that_is_not_a_url_disables_the_notifier(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Terraform seeds the secret with `replace-me`; that must mean "not set up".
+    monkeypatch.delenv("DP_DISCORD_WEBHOOK_URL", raising=False)
+    session = FakeSession([])
+    notifier = DiscordNotifier(value, session=session)  # type: ignore[arg-type]
+    assert not notifier.enabled
+    assert notifier.failure("title", "body") is False
+    assert session.calls == []
+
+
+def test_a_failing_notification_does_not_replace_the_pipelines_error() -> None:
+    from dataplatform.ingestion import cli
+
+    def boom() -> None:
+        raise RuntimeError("discord is down")
+
+    cli._notify_safely(boom)  # must not raise

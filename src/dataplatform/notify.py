@@ -83,7 +83,15 @@ class DiscordNotifier:
         session: requests.Session | None = None,
         sleep: Any = time.sleep,
     ) -> None:
-        self.webhook_url = webhook_url or os.environ.get("DP_DISCORD_WEBHOOK_URL") or None
+        configured = webhook_url or os.environ.get("DP_DISCORD_WEBHOOK_URL") or None
+        # Terraform seeds the webhook secret with the placeholder `replace-me`, so
+        # "configured" has to mean "is a URL", not "is non-empty". Otherwise an
+        # environment that has deliberately not set Discord up retries a POST to
+        # a non-URL four times and then raises.
+        if configured and not configured.startswith(("https://", "http://")):
+            logger.info("Discord webhook is not a URL; notifications are disabled")
+            configured = None
+        self.webhook_url = configured
         self.username = username
         self.environment = environment
         self.timeout = timeout
