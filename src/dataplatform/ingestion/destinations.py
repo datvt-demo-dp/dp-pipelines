@@ -37,7 +37,10 @@ def build_destination(settings: Settings) -> Destination[Any, Any]:
         )
 
     credentials: dict[str, Any] = {
-        "account": settings.snowflake_account,
+        # dlt names the account identifier `host`. It does not read `account`, so
+        # passing that left the account unset and the load failed with
+        # "Missing ... `host`" after a whole successful extract.
+        "host": settings.snowflake_account,
         "username": settings.snowflake_user,
         "database": settings.snowflake_database,
         "warehouse": settings.snowflake_warehouse,

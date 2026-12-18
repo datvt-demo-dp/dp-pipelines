@@ -83,3 +83,12 @@ def test_no_stage_is_configured_when_none_is_set() -> None:
     """
     destination = build_destination(_snowflake_settings())
     assert destination.config_params.get("stage_name") is None
+
+
+def test_the_account_reaches_dlts_credentials_as_host() -> None:
+    # dlt reads the account identifier from `host` and ignores `account`; the
+    # check above only proved a destination object existed, which it also did
+    # while the account was being dropped.
+    credentials = build_destination(_snowflake_settings()).config_params["credentials"]
+    assert credentials["host"] == "acct-xy12345"
+    assert "account" not in credentials
