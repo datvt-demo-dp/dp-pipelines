@@ -109,3 +109,40 @@ def test_row_counts_and_summary_are_reported(pipeline: dlt.Pipeline) -> None:
     assert "destination=duckdb" in text
     assert "failed=0" in text
     assert "tables=users" in text
+
+
+def _pipeline_in_new_container(warehouse: Path, workdir: Path) -> dlt.Pipeline:
+    """The same pipeline as before, but with no local state, as on a fresh Fargate task."""
+    return dlt.pipeline(
+        pipeline_name="landing_test",
+        pipelines_dir=str(workdir),
+        destination=dlt.destinations.duckdb(str(warehouse)),
+        dataset_name="landing",
+    )
+
+
+def test_a_run_in_a_new_container_resumes_from_the_state_the_last_run_saved(
+    warehouse: Path, tmp_path: Path
+) -> None:
+    """Every ECS run starts with an empty working directory.
+
+    dlt only restores a pipeline's state from the destination inside
+    `pipeline.run`. `load_append_only` calls extract/normalize/load itself, so
+    without its own `sync_destination` every run started from scratch: the CDC
+    run never had a `last_commit_lsn`, so it never confirmed the replication
+    slot, and the ads API run re-landed its whole history each time.
+    """
+    seen: list[int] = []
+
+    @dlt.resource(name="counter")
+    def counter() -> Any:
+        state = dlt.current.resource_state()
+        seen.append(state.get("runs", 0))
+        state["runs"] = state.get("runs", 0) + 1
+        yield [{"n": 1}]
+
+    for container in ("first", "second", "third"):
+        pipeline = _pipeline_in_new_container(warehouse, tmp_path / container)
+        load_append_only(pipeline, counter())
+
+    assert seen == [0, 1, 2]

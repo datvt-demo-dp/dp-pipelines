@@ -98,6 +98,13 @@ def load_append_only(
     }
     if table_name:
         extract_kwargs["table_name"] = table_name
+    # `pipeline.run` restores the pipeline's state and schema from the destination
+    # before it extracts; calling extract/normalize/load by hand skips that. A
+    # Fargate task starts with an empty working directory, so without this every
+    # run began from nothing: the CDC run had no `last_commit_lsn` and never
+    # confirmed the replication slot (WAL piled up on the database), and the ads
+    # API run lost its incremental cursor and re-landed everything each time.
+    pipeline.sync_destination()
     pipeline.extract(data, **extract_kwargs)
     force_append_only(pipeline)
     pipeline.normalize()
