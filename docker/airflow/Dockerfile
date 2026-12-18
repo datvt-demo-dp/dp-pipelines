@@ -24,10 +24,16 @@ USER airflow
 
 # The constraint file is what keeps a provider upgrade from dragging Airflow's
 # own pinned dependencies out from under it.
+#
+# `fab` is not optional here: it supplies the auth manager that gives Airflow
+# real accounts. Without it the api-server will not start, and `airflow
+# fab-db migrate` -- which creates the `ab_*` and `session` tables -- does not
+# exist. The constraint file pins it to 3.12.0 for Airflow 3.4.1.
 RUN pip install --no-cache-dir \
     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
     "apache-airflow-providers-amazon" \
-    "apache-airflow-providers-postgres"
+    "apache-airflow-providers-postgres" \
+    "apache-airflow-providers-fab"
 
 # `--no-deps` is deliberate. The DAGs only import `dataplatform.notify`, which
 # needs nothing but `requests`. Installing the package's real dependency set
