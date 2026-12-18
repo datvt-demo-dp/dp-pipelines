@@ -9,26 +9,31 @@
 # the new image up without being redeployed itself.
 set -euo pipefail
 
-FAMILY="${1:?usage: deploy_image.sh <task-definition-family> <container-name> <image>}"
-CONTAINER="${2:?a container name is required}"
+FAMILY="${1:?usage: deploy_image.sh <task-definition-family> <container-name[,container-name...]> <image>}"
+# One or more containers, comma-separated: Airflow's core task runs the
+# scheduler, DAG processor and triggerer as three containers of one image.
+CONTAINERS="${2:?at least one container name is required}"
 IMAGE="${3:?an image reference is required}"
 
 echo "Reading the live definition of ${FAMILY}..."
 current=$(aws ecs describe-task-definition --task-definition "$FAMILY" --query taskDefinition)
 
-if ! jq -e --arg name "$CONTAINER" 'any(.containerDefinitions[]; .name == $name)' <<<"$current" >/dev/null; then
-  echo "Container ${CONTAINER} is not in ${FAMILY}. Containers present:" >&2
+names=$(jq -nc --arg csv "$CONTAINERS" '$csv | split(",")')
+if ! jq -e --argjson names "$names" \
+    '[.containerDefinitions[].name] as $present | $names | all(. as $n | $present | index($n))' \
+    <<<"$current" >/dev/null; then
+  echo "Not every container in ${CONTAINERS} is in ${FAMILY}. Containers present:" >&2
   jq -r '.containerDefinitions[].name' <<<"$current" >&2
   exit 1
 fi
 
 next=$(jq \
-  --arg name "$CONTAINER" \
+  --argjson names "$names" \
   --arg image "$IMAGE" \
   '
     .containerDefinitions = (
       .containerDefinitions
-      | map(if .name == $name then .image = $image else . end)
+      | map(if (.name as $n | $names | index($n)) then .image = $image else . end)
     )
     # Fields the API returns but will not accept back.
     | del(
@@ -42,5 +47,5 @@ revision=$(aws ecs register-task-definition \
   --query 'taskDefinition.revision' \
   --output text)
 
-echo "Registered ${FAMILY}:${revision} with ${CONTAINER} -> ${IMAGE}"
+echo "Registered ${FAMILY}:${revision} with ${CONTAINERS} -> ${IMAGE}"
 echo "task_definition_arn=${FAMILY}:${revision}" >> "${GITHUB_OUTPUT:-/dev/null}"

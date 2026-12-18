@@ -73,40 +73,41 @@ jobs:
             "${ENVIRONMENT}-ingestion" ingestion \
             "${REGISTRY}/ingestion:${IMAGE_TAG}"
 
+      # The family names and container names are the ones modules/airflow in
+      # data-platform-infra creates. `airflow-core` is one task running three
+      # containers of the same image, so all three move together.
       - name: Point the Airflow task definitions at the new image
         run: |
           set -euo pipefail
-          for family in airflow-apiserver airflow-core; do
-            ./scripts/deploy_image.sh \
-              "${ENVIRONMENT}-${family}" "${family#airflow-}" \
-              "${REGISTRY}/airflow:${IMAGE_TAG}" || true
-          done
+          image="${REGISTRY}/airflow:${IMAGE_TAG}"
+          ./scripts/deploy_image.sh "${ENVIRONMENT}-airflow-api-server" api-server "$image"
+          ./scripts/deploy_image.sh "${ENVIRONMENT}-airflow-core" scheduler,dag-processor,triggerer "$image"
+          ./scripts/deploy_image.sh "${ENVIRONMENT}-airflow-init" airflow-init "$image"
 
-      # Kept in step with the image even when the environment serves DAGs from
-      # the image, so switching the bundle to S3 needs no extra deploy.
-      - name: Publish the DAGs to S3
-        run: |
-          aws s3 sync dags/ "s3://${ENVIRONMENT}-data-platform-airflow-dags/dags/" \
-            --delete --exact-timestamps \
-            --exclude '__pycache__/*' --exclude '*.pyc'
-
+      # The DAGs are baked into the airflow image (AIRFLOW__CORE__DAGS_FOLDER is
+      # /opt/airflow/dags), so rolling the services is what publishes them.
+      #
+      # `--task-definition <family>` is what makes this pick up the revision just
+      # registered: a service is pinned to one revision, and --force-new-deployment
+      # on its own would redeploy the old one.
       - name: Roll the long-running services
         run: |
           set -euo pipefail
           cluster="${ENVIRONMENT}-data-platform"
-          # Airflow only. `appdb-seeder` was in this list and is not a service
-          # -- it never was, it is a task definition -- so `update-service`
-          # answered ServiceNotFoundException and `set -e` ended the deploy
-          # right here, after the task definitions had already been changed.
-          for service in airflow-apiserver airflow-core; do
+          declare -A families=(
+            [airflow-api]="airflow-api-server"
+            [airflow-core]="airflow-core"
+          )
+          for service in "${!families[@]}"; do
             echo "Rolling ${service}"
             aws ecs update-service \
               --cluster "$cluster" \
               --service "${ENVIRONMENT}-${service}" \
+              --task-definition "${ENVIRONMENT}-${families[$service]}" \
               --force-new-deployment \
               --no-cli-pager > /dev/null
           done
-          for service in airflow-apiserver airflow-core; do
+          for service in "${!families[@]}"; do
             echo "Waiting for ${service} to become stable"
             aws ecs wait services-stable \
               --cluster "$cluster" --services "${ENVIRONMENT}-${service}"
