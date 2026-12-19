@@ -15,7 +15,6 @@ help: ## Show this help
 
 # --- environments ----------------------------------------------------------
 $(VENV): pyproject.toml
-	uv venv -p 3.12 $(VENV)
 	uv sync --all-extras --group dev
 	@touch $(VENV)
 
@@ -46,21 +45,27 @@ format: $(VENV) ## Apply Ruff formatting and import order
 	$(VENV)/bin/ruff format .
 
 .PHONY: test
-test: $(VENV) ## Unit tests and the tests that need nothing external
-	$(PY) -m pytest -m "not integration" -q
-
-.PHONY: test-integration
-test-integration: $(VENV) ## Every test, including CDC against a live Postgres
-	APPDB_DSN="$(APPDB_DSN)" $(PY) -m pytest -q
+test: $(VENV) ## Unit tests
+	$(PY) -m pytest -q
 
 .PHONY: check-dags
 check-dags: $(DAGVENV) ## Fail if any DAG cannot be imported
 	$(DAGVENV)/bin/python scripts/check_dags.py
 
 .PHONY: check
-check: lint test check-dags ## Everything CI runs, bar the integration tests
+check: lint test check-dags ## Everything CI runs
 
 # --- local stack -----------------------------------------------------------
+# Subnets from `make local-apply` in data-platform-infra: Floci, like AWS, wants
+# a real one for every task.
+INFRA ?= ../data-platform-infra
+export DP_SUBNET_IDS ?= $(shell terraform -chdir=$(INFRA)/local output -raw subnet_ids 2>/dev/null)
+
+.PHONY: images
+images: ## Build the ingestion and dbt images the local Airflow runs (needs docker buildx)
+	docker build -f docker/ingestion/Dockerfile -t data-platform/ingestion:local .
+	$(MAKE) -C ../data-platform-dbt image
+
 .PHONY: up
 up: ## Build and start the local stack (Postgres, Floci, simulators, Airflow, Metabase)
 	$(COMPOSE) pull --quiet --ignore-buildable
@@ -90,21 +95,26 @@ ps: ## Show the local stack's containers
 	$(COMPOSE) ps
 
 # --- running the pipelines by hand ------------------------------------------
+# The same commands Airflow runs, from your working tree: no image to build. Into
+# your own schema in nonprod.
+DEV_PREFIX ?= dat_dev
+DEV_KEY ?= $(INFRA)/.keys/snowflake_$(DEV_PREFIX)_key.p8
+APPDB_TABLES ?= users,subscriptions,sessions,events,workspaces,workspace_members,member_activity,subscription_changes,invoices
+INGEST = DP_ENVIRONMENT=local DP_LANDING_SCHEMA=$(DEV_PREFIX)_landing \
+	DP_SNOWFLAKE_ACCOUNT=HJLFWEB-HO45750 DP_SNOWFLAKE_USER=$(DEV_PREFIX) \
+	DP_SNOWFLAKE_ROLE=NONPROD_DEVELOPER DP_SNOWFLAKE_WAREHOUSE=NONPROD_LOADING_WH \
+	DP_SNOWFLAKE_DATABASE=NONPROD DP_SNOWFLAKE_PRIVATE_KEY="$$(cat $(DEV_KEY))" \
+	DP_APPDB_DSN="$(APPDB_DSN)" DP_APPDB_TABLES=$(APPDB_TABLES) \
+	DP_ADS_API_BASE_URL=http://localhost:$${ADS_API_PORT:-8000} \
+	DP_ADS_API_KEY=$${ADS_API_KEY:-local-dev-key} $(VENV)/bin/dataplatform
+
 .PHONY: ingest-app-db
-ingest-app-db: $(VENV) ## Run the CDC pipeline against the local stack, into DuckDB
-	DP_ENVIRONMENT=local DP_DESTINATION=duckdb DP_APPDB_DSN="$(APPDB_DSN)" \
-		$(VENV)/bin/dataplatform ingest-app-db -v
+ingest-app-db: $(VENV) ## Run the CDC pipeline by hand, into your own landing schema
+	@$(INGEST) ingest-app-db -v
 
 .PHONY: ingest-ads
-ingest-ads: $(VENV) ## Run the advertising pipeline against the local stack, into DuckDB
-	DP_ENVIRONMENT=local DP_DESTINATION=duckdb \
-		DP_ADS_API_BASE_URL=http://localhost:$${ADS_API_PORT:-8000} \
-		DP_ADS_API_KEY=$${ADS_API_KEY:-local-dev-key} \
-		$(VENV)/bin/dataplatform ingest-ads -v
-
-.PHONY: landing
-landing: $(VENV) ## Show what is in the local DuckDB landing zone
-	$(PY) scripts/show_landing.py
+ingest-ads: $(VENV) ## Run the advertising pipeline by hand, into your own landing schema
+	@$(INGEST) ingest-ads -v
 
 .PHONY: evolve-schema
 evolve-schema: ## Add a column to the source database, to demo schema evolution

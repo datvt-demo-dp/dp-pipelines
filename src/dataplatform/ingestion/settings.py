@@ -15,7 +15,6 @@ from pydantic import Field, SecretStr, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "nonprod", "prod"]
-DestinationName = Literal["snowflake", "duckdb"]
 
 
 class Settings(BaseSettings):
@@ -31,12 +30,6 @@ class Settings(BaseSettings):
     environment: Environment = "local"
 
     # --- destination -----------------------------------------------------
-    # `snowflake` everywhere that has credentials. `duckdb` exists so the
-    # ingestion half of the platform can be exercised locally and in CI without
-    # a Snowflake account; the dbt project itself is Snowflake-only.
-    destination: DestinationName = "snowflake"
-    duckdb_path: str = "./.local/warehouse.duckdb"
-
     snowflake_account: str | None = None
     snowflake_user: str | None = None
     snowflake_role: str | None = None

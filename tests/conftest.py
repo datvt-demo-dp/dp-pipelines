@@ -19,12 +19,3 @@ def _isolated_dlt_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
             monkeypatch.delenv(key, raising=False)
     monkeypatch.chdir(tmp_path)
     yield
-
-
-@pytest.fixture
-def appdb_dsn() -> str:
-    """DSN of a Postgres with logical replication enabled, or skip."""
-    dsn = os.environ.get("APPDB_DSN")
-    if not dsn:
-        pytest.skip("APPDB_DSN is not set; integration tests need a live Postgres.")
-    return dsn

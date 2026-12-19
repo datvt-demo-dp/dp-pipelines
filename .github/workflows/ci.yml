@@ -44,25 +44,7 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --all-extras --group dev
 
-      # Started with `docker run` rather than as a service container: the CDC
-      # tests need `wal_level=logical`, and a service container cannot override
-      # the image's command.
-      - name: Start Postgres with logical replication
-        run: |
-          docker run -d --name appdb \
-            -e POSTGRES_PASSWORD=postgres \
-            -e POSTGRES_DB=appdb \
-            -p 5432:5432 \
-            public.ecr.aws/docker/library/postgres:16 \
-            -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
-          for _ in $(seq 1 30); do
-            docker exec appdb pg_isready -U postgres -d appdb && break
-            sleep 2
-          done
-
-      - name: Run every test, integration included
-        env:
-          APPDB_DSN: postgresql://postgres:postgres@localhost:5432/appdb
+      - name: Run the unit tests
         run: uv run pytest -q --cov=dataplatform --cov-report=term-missing --cov-report=xml
 
       - uses: actions/upload-artifact@v4

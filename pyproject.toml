@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # dlt and the destinations the landing zone writes to
-    "dlt[duckdb,filesystem,parquet,s3,snowflake,sql_database]>=1.33.0,<2.0.0",
+    "dlt[filesystem,parquet,s3,snowflake,sql_database]>=1.33.0,<2.0.0",
     # The pg_replication verified source. dlt distributes verified sources by
     # copying them into your project; this one is packaged instead, so the three
     # thousand lines of it are not sitting in front of this platform's own code.
@@ -40,7 +40,6 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-requests",
-    "duckdb>=1.1",
 ]
 
 [project.scripts]
@@ -75,5 +74,4 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: needs a live Postgres (set APPDB_DSN)"]
 filterwarnings = ["ignore::DeprecationWarning"]

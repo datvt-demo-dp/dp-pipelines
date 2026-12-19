@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import Any
 
 import dlt
@@ -13,12 +12,7 @@ from dataplatform.ingestion.settings import Settings
 
 
 def build_destination(settings: Settings) -> Destination[Any, Any]:
-    """Returns the dlt destination for the configured environment."""
-    if settings.destination == "duckdb":
-        path = Path(settings.duckdb_path).expanduser()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        return dlt.destinations.duckdb(str(path))
-
+    """Returns the dlt Snowflake destination."""
     missing = [
         name
         for name in (
@@ -67,7 +61,7 @@ def build_staging(settings: Settings) -> Destination[Any, Any] | None:
     row-wise inserts. The ECS task role grants the bucket access, so no keys
     are passed here.
     """
-    if settings.destination != "snowflake" or not settings.staging_bucket:
+    if not settings.staging_bucket:
         return None
     return dlt.destinations.filesystem(bucket_url=f"s3://{settings.staging_bucket}")
 

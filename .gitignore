@@ -14,8 +14,6 @@ build/
 
 # Local state, never committed
 .local/
-*.duckdb
-*.duckdb.wal
 .dlt/secrets.toml
 logs/
 airflow.db

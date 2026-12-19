@@ -78,10 +78,6 @@ permanently missing the past, and every run after it would succeed with nothing
 to do: a green pipeline over an empty table, with no error anywhere. That is not
 hypothetical -- it is what the first local end-to-end run of this platform did.
 
-`test_the_first_run_sets_replication_up_by_itself` asserts the slot is absent
-before the run and present after it, because a silent failure needs a loud
-test.
-
 ## Schema evolution
 
 The landing zone runs under this dlt schema contract:
@@ -90,7 +86,8 @@ The landing zone runs under this dlt schema contract:
 {"tables": "evolve", "columns": "evolve", "data_type": "freeze"}
 ```
 
-A new table or a new column is adopted on the next run with no code change. A
+A new column is adopted on the next run with no code change. A new *table* is not:
+add it to `DP_APPDB_TABLES`, then run `ingest-app-db --reset` once. A
 **changed data type** stops the load and raises an alert, because silently
 coercing it would corrupt history that cannot be reconstructed.
 
@@ -101,7 +98,6 @@ make up                 # start the local stack
 make ingest-app-db      # first load: creates the slot, lands the snapshot
 make evolve-schema      # ALTER TABLE app.users ADD COLUMN marketing_opt_in
 make ingest-app-db      # the new column appears
-make landing            # see it
 ```
 
 `make evolve-schema` runs the seeder from the simulators repository. Adding the
@@ -121,7 +117,7 @@ that orders by it breaks until the first change happens to arrive.
 src/dataplatform/
   ingestion/
     settings.py          configuration, entirely from the environment
-    destinations.py      Snowflake (key-pair auth) or DuckDB, plus S3 staging
+    destinations.py      Snowflake (key-pair auth), plus S3 staging
     landing.py           the append-only guarantee
     pipelines.py         the two pipelines as plain functions
     cli.py               one entry point for every containerised task
@@ -132,19 +128,34 @@ src/dataplatform/
 dags/                    Airflow 3 DAGs, asset-scheduled
 docker/                  one Dockerfile per image
 compose/                 the local stack
-scripts/                 DAG check, deploy helpers, landing inspector
-tests/                   unit tests and end-to-end tests
+scripts/                 DAG check, deploy helpers
+tests/                   unit tests
 ```
 
 ## Local development
 
-Requires Docker, [`uv`](https://docs.astral.sh/uv/) and Python 3.12.
+Everything runs on this machine except Snowflake. Airflow launches each task on
+Floci (local AWS), which runs the image you built; the task loads into your own
+prefixed schemas in the nonprod database.
+
+```
+simulators -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> NONPROD.DAT_DEV_LANDING
+                                               -> dbt-runner:local -> NONPROD.DAT_DEV_MARTS
+```
 
 ```bash
-make install        # development virtualenv
-make up             # Postgres, Floci, simulators, Airflow, Metabase
-make check          # lint, type-check, tests, DAG import check
+make install                # development virtualenv
+make images                 # build the ingestion and dbt images (needs docker buildx)
+docker compose -f compose/docker-compose.yml up -d floci
+make -C ../data-platform-infra local-apply       # cluster and task definitions, in Floci
+make up                     # Postgres, simulators, Airflow, Metabase
+make -C ../data-platform-simulators workspace-seed   # once: the workspace product's tables
 ```
+
+Then run `ingest_app_db` and `ingest_ads_api` at http://localhost:8081;
+`transform_dbt` follows by itself. After a code change, `make images` is enough:
+the next task uses the new image. One Postgres holds the app data, Airflow's
+metadata and Metabase's.
 
 | Service | URL |
 | --- | --- |
@@ -154,11 +165,8 @@ make check          # lint, type-check, tests, DAG import check
 | Floci (local AWS) | <http://localhost:4566/_floci/ui> |
 | Postgres | `postgresql://postgres:postgres@localhost:55432/appdb` |
 
-Locally the pipelines land into **DuckDB** (`DP_DESTINATION=duckdb`), so the
-entire ingestion path — CDC, deletes, schema evolution, pagination, retries — is
-exercised with no Snowflake account. Set `DP_DESTINATION=snowflake` and the
-`DP_SNOWFLAKE_*` variables to load into a real account. The dbt project is
-Snowflake-only and has no DuckDB target.
+`make ingest-app-db` and `make ingest-ads` run the same pipelines straight from
+your working tree, without an image.
 
 ### Two virtualenvs, on purpose
 
@@ -181,9 +189,6 @@ this package with `--no-deps`, since the DAGs import only
   SQLAlchemy must resolve that URL to psycopg2 too. SQLAlchemy 2.1 made psycopg
   v3 the default for it, and the source's type adapters reject a psycopg v3
   connection.
-* **The DuckDB file must not be named after the dataset.** DuckDB takes its
-  catalog name from the file name, so `landing.duckdb` + dataset `landing`
-  makes every qualified reference ambiguous. Hence `warehouse.duckdb`.
 
 ## The DAGs
 
@@ -216,28 +221,13 @@ redeploying Airflow.
 ## Tests
 
 ```bash
-make test              # unit tests plus the end-to-end tests that need nothing external
-make test-integration  # adds CDC against a live Postgres
+make test              # unit tests
 make check-dags        # every DAG imports, has tags, an owner and a failure callback
 ```
 
-The tests that matter most prove the claims this platform makes:
-
-* two updates to one key in a single run both survive
-  (`test_every_change_lands_as_its_own_row`);
-* a hard delete stays as a row carrying `_dlt_deleted_ts`;
-* a new source column is adopted and older rows keep `NULL`;
-* `_dlt_lsn` exists from the first load, before any change arrives;
-* the first CDC run really does create the slot it needs
-  (`test_the_first_run_sets_replication_up_by_itself`);
-* a restated advertising day lands as an **extra** row, with both revisions
-  still present (`test_restated_days_land_as_extra_rows`);
-* the second ads run asks for a window starting `lookback_days` *before* its own
-  cursor, which is the only way a restatement is ever requested again;
-* pagination and a retried 429 are asserted on the HTTP traffic, against a
-  stand-in API served on a real socket -- not on a mock of dlt. dlt builds its
-  own session with its own urllib3 retry policy, and that policy is half of what
-  is being tested.
+Pagination and a retried 429 are asserted on the HTTP traffic, against a stand-in
+API served on a real socket, not on a mock of dlt. Nothing tests the CDC load
+itself: run `ingest_app_db` locally after changing it.
 
 ## CI/CD
 

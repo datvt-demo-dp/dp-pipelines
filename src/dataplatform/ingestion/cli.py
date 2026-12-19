@@ -88,7 +88,7 @@ def _run(settings: Settings, label: str, func: object, **kwargs: object) -> None
                 f"Ingestion failed: {label}",
                 description,
                 error=error_name,
-                destination=settings.destination,
+                destination="snowflake",
             )
         )
         raise typer.Exit(code=1) from exc

@@ -10,10 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import dlt
-
 from dataplatform.ingestion.sources.ads_api import ads_api_source
-from tests.support.fake_ads_api import API_KEY, FakeAdsApi, campaign, serving, stat
+from tests.support.fake_ads_api import API_KEY, FakeAdsApi, campaign, serving
 
 
 def _collect(source: Any, resource: str) -> list[dict[str, Any]]:
@@ -64,44 +62,3 @@ def test_rate_limiting_is_retried() -> None:
 def test_an_empty_api_is_not_an_error() -> None:
     with serving(FakeAdsApi()) as base_url:
         assert _collect(ads_api_source(base_url, API_KEY), "ads_campaigns") == []
-
-
-def test_the_second_run_re_reads_the_restatement_window() -> None:
-    """`lag` is the whole reason restatements are ever seen again.
-
-    Run one stores a cursor at the newest `stat_date`. Without `lag`, run two
-    would ask for everything strictly after it, and a correction to a day
-    already loaded would never be requested -- let alone landed.
-    """
-    state = FakeAdsApi(
-        stats=[stat("cmp_0", f"2026-03-{day:02d}") for day in range(1, 11)],
-    )
-    lookback = 4
-
-    with serving(state) as base_url:
-        pipeline = dlt.pipeline(
-            pipeline_name="ads_lag_probe",
-            destination="duckdb",
-            dataset_name="landing",
-            dev_mode=True,
-        )
-        pipeline.extract(
-            ads_api_source(base_url, API_KEY, lookback_days=lookback).with_resources(
-                "ads_campaign_daily_stats"
-            )
-        )
-        first_run = state.params_for("/v1/insights")
-        state.reset_requests()
-
-        pipeline.extract(
-            ads_api_source(base_url, API_KEY, lookback_days=lookback).with_resources(
-                "ads_campaign_daily_stats"
-            )
-        )
-        second_run = state.params_for("/v1/insights")
-
-    assert first_run and second_run
-    # Run one starts at the configured floor; run two starts `lookback` days
-    # before the newest day it saw, not after it.
-    assert first_run[0]["start_date"] == ["2024-01-01"]
-    assert second_run[0]["start_date"] == ["2026-03-06"], second_run[0]

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from dataplatform.ingestion.destinations import build_destination, build_staging
@@ -14,7 +12,6 @@ KEY = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
 
 def _snowflake_settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "destination": "snowflake",
         "snowflake_account": "acct-xy12345",
         "snowflake_user": "SVC_DLT_NONPROD",
         "snowflake_database": "NONPROD",
@@ -23,12 +20,6 @@ def _snowflake_settings(**overrides: object) -> Settings:
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
-
-
-def test_duckdb_destination_creates_its_directory(tmp_path: Path) -> None:
-    path = tmp_path / "nested" / "warehouse.duckdb"
-    build_destination(Settings(destination="duckdb", duckdb_path=str(path)))
-    assert path.parent.is_dir()
 
 
 def test_snowflake_destination_is_built_from_settings() -> None:
@@ -51,10 +42,6 @@ def test_missing_private_key_is_named_in_the_error() -> None:
 
 def test_staging_is_off_without_a_bucket() -> None:
     assert build_staging(_snowflake_settings()) is None
-
-
-def test_staging_is_off_for_duckdb() -> None:
-    assert build_staging(Settings(destination="duckdb", staging_bucket="b")) is None
 
 
 def test_staging_is_on_with_a_bucket() -> None:

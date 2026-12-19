@@ -10,21 +10,15 @@ from dataplatform.ingestion.settings import Settings, get_settings
 def test_defaults_are_safe_for_local_use() -> None:
     settings = Settings()
     assert settings.environment == "local"
-    assert settings.destination == "snowflake"
     assert settings.landing_schema == "landing"
     assert settings.notify_on_success is False
-    # DuckDB's catalog name comes from the file name, so it must not collide
-    # with the dataset name or every qualified reference is ambiguous.
-    assert "landing.duckdb" not in settings.duckdb_path
 
 
 def test_values_are_read_from_dp_prefixed_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DP_ENVIRONMENT", "prod")
-    monkeypatch.setenv("DP_DESTINATION", "duckdb")
     monkeypatch.setenv("DP_APPDB_TABLES", " users , sessions ,, events ")
     settings = Settings()
     assert settings.environment == "prod"
-    assert settings.destination == "duckdb"
     assert settings.appdb_table_list == ("users", "sessions", "events")
 
 

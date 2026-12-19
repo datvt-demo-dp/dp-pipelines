@@ -14,7 +14,9 @@ ARG AIRFLOW_BASE_IMAGE=apache/airflow:${AIRFLOW_VERSION}-python${PYTHON_VERSION}
 FROM ${AIRFLOW_BASE_IMAGE}
 
 ARG AIRFLOW_VERSION=3.4.1
-ARG PYTHON_VERSION=3.12
+# Not PYTHON_VERSION: the base image sets that to the full patch version, which
+# wins over an ARG and names a constraints file that does not exist.
+ARG CONSTRAINTS_PYTHON=3.12
 
 USER root
 RUN apt-get update \
@@ -30,7 +32,7 @@ USER airflow
 # fab-db migrate` -- which creates the `ab_*` and `session` tables -- does not
 # exist. The constraint file pins it to 3.12.0 for Airflow 3.4.1.
 RUN pip install --no-cache-dir \
-    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${CONSTRAINTS_PYTHON}.txt" \
     "apache-airflow-providers-amazon" \
     "apache-airflow-providers-postgres" \
     "apache-airflow-providers-fab"

@@ -1,16 +1,16 @@
 # Local development stack: everything but Snowflake.
 #
-# Start it with `make up` from the repository root. The ingestion pipelines land
-# into DuckDB here (DP_DESTINATION=duckdb), so the whole ingestion path can be
-# exercised without Snowflake credentials. Point DP_DESTINATION at snowflake and
-# fill in the DP_SNOWFLAKE_* variables to load into a real account instead.
+# Start it with `make up` from the repository root. Airflow launches its tasks on
+# Floci, which runs them as containers here; they load into your own prefixed
+# schemas in the nonprod Snowflake database. The task definitions come from
+# `make local-apply` in data-platform-infra.
 #
 # The simulated sources -- the advertising API and the application-database
 # seeder -- are pulled from vuthanhdatt/data-platform-simulators rather than
 # built here. Override SIMULATORS_REGISTRY and SIMULATORS_TAG to run a local
 # build of them instead.
 
-name: data-platform
+name: dp
 
 x-airflow-common: &airflow-common
   build:
@@ -22,6 +22,9 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:postgres@postgres:5432/airflow
+    # Shared, or every container makes up its own and the triggerer cannot read
+    # what the scheduler encrypted ("Trigger failed to inflate").
+    AIRFLOW__CORE__FERNET_KEY: bG9jYWwtZGV2ZWxvcG1lbnQtZmVybmV0LWtleS0zMmI=
     AIRFLOW__API__SECRET_KEY: local-development-secret-not-for-use-anywhere-else
     AIRFLOW__API_AUTH__JWT_SECRET: local-development-secret-not-for-use-anywhere-else
     # Local only: skips the login screen entirely. Cloud environments use a real
@@ -36,7 +39,14 @@ x-airflow-common: &airflow-common
     # Read by dags/common/config.py.
     DP_ENVIRONMENT: local
     DP_DISCORD_WEBHOOK_URL: ${DP_DISCORD_WEBHOOK_URL:-}
-    AWS_REGION: ${AWS_REGION:-ap-southeast-2}
+    # Floci, with the fake credentials it accepts: nothing here can reach AWS.
+    AWS_ENDPOINT_URL: http://floci:4566
+    AWS_ACCESS_KEY_ID: test
+    AWS_SECRET_ACCESS_KEY: test
+    AWS_REGION: ap-southeast-2
+    DP_ECS_CLUSTER: local-data-platform
+    DP_TASK_LOG_GROUP: /aws/ecs/local-data-platform
+    DP_SUBNET_IDS: ${DP_SUBNET_IDS:-}
   depends_on:
     postgres:
       condition: service_healthy
