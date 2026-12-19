@@ -1,6 +1,6 @@
 # data-platform-pipelines
 
-Ingestion tasks, simulated sources and Airflow DAGs for the AWS + Snowflake data
+Ingestion tasks and Airflow DAGs for the AWS + Snowflake data
 platform.
 
 | Repository | Holds |
@@ -140,7 +140,7 @@ that orders by it breaks until the first change happens to arrive.
 src/dataplatform/
   ingestion/
     settings.py          configuration, entirely from the environment
-    destinations.py      Snowflake (key-pair auth), plus S3 staging
+    destinations.py      Snowflake (key-pair auth)
     landing.py           the append-only guarantee
     pipelines.py         the two pipelines as plain functions
     cli.py               one entry point for every containerised task
@@ -256,10 +256,10 @@ itself: run `ingest_app_db` locally after changing it.
 ## CI/CD
 
 ```
-feature/* ──PR──► nonprod ──(merge: deploy nonprod)──► PR ──► main ──(merge: deploy prod)
+feature/* ──PR──► nonprod ──(merge: deploy nonprod)──► PR ──► main ──(deploy prod: by hand)
 ```
 
-CI runs lint, type-check, the full test suite against a real Postgres, the DAG
+CI runs lint, type-check, the unit tests, the DAG
 import check, and builds both images. A pull request builds images but never
 publishes them. A push publishes to
 `ghcr.io/il-demo-datvt/data-platform-pipelines/<name>` tagged `sha-<commit>`
@@ -274,8 +274,8 @@ the first real deploy.
 Deploys assume an AWS role through **GitHub OIDC**; there are no long-lived AWS
 keys. A deploy only swaps the image in each ECS task-definition family —
 Terraform still owns cpu, memory, roles, secrets and logging — so a deploy can
-never quietly undo an infrastructure change. `prod` is a GitHub Environment with
-a required reviewer.
+never quietly undo an infrastructure change. Prod is
+deployed only by starting its workflow by hand.
 
 ### Secrets and variables
 

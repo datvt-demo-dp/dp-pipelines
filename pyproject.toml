@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # dlt and the destinations the landing zone writes to
-    "dlt[filesystem,parquet,s3,snowflake,sql_database]>=1.33.0,<2.0.0",
+    "dlt[parquet,snowflake,sql_database]>=1.33.0,<2.0.0",
     # The pg_replication verified source. dlt distributes verified sources by
     # copying them into your project; this one is packaged instead, so the three
     # thousand lines of it are not sitting in front of this platform's own code.
@@ -17,7 +17,6 @@ dependencies = [
     "typer>=0.15.0",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
-    "boto3>=1.35",
 ]
 
 [dependency-groups]

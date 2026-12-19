@@ -26,9 +26,6 @@ def run_container(
     *,
     task_definition: str | None = None,
     container_name: str | None = None,
-    environment: dict[str, str] | None = None,
-    cpu: str | None = None,
-    memory: str | None = None,
     config: PlatformConfig | None = None,
     **operator_kwargs: Any,
 ) -> EcsRunTaskOperator:
@@ -44,22 +41,9 @@ def run_container(
             {
                 "name": container_name or config.ingestion_container,
                 "command": command,
-                **(
-                    {
-                        "environment": [
-                            {"name": key, "value": value} for key, value in environment.items()
-                        ]
-                    }
-                    if environment
-                    else {}
-                ),
             }
         ]
     }
-    if cpu:
-        overrides["cpu"] = cpu
-    if memory:
-        overrides["memory"] = memory
 
     return EcsRunTaskOperator(
         task_id=task_id,

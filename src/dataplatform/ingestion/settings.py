@@ -40,17 +40,6 @@ class Settings(BaseSettings):
     snowflake_private_key: SecretStr | None = None
     snowflake_private_key_passphrase: SecretStr | None = None
 
-    # Optional S3 staging bucket. When set, dlt stages Parquet in S3 and
-    # Snowflake COPYs from it, which is far cheaper than row-wise inserts.
-    staging_bucket: str | None = None
-
-    # A named external stage in Snowflake, backed by a storage integration.
-    # Without it dlt builds a COPY with inline credentials, which means an AWS
-    # access key has to exist and be handed to this task; with it, the COPY
-    # names the stage, the stage names the integration, and the integration is
-    # trusted by the bucket's IAM role. No key exists anywhere in that chain.
-    snowflake_stage_name: str | None = None
-
     landing_schema: str = "landing"
 
     # --- source: application database (CDC) ------------------------------

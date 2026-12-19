@@ -22,7 +22,7 @@ $(VENV): pyproject.toml
 install: $(VENV) ## Create the development virtualenv
 
 $(DAGVENV): pyproject.toml
-	uv venv -p 3.12 $(DAGVENV)
+	uv venv --clear -p 3.12 $(DAGVENV)
 	VIRTUAL_ENV=$(PWD)/$(DAGVENV) uv pip install --group dags requests pydantic pydantic-settings
 	VIRTUAL_ENV=$(PWD)/$(DAGVENV) uv pip install --no-deps -e .
 	@touch $(DAGVENV)

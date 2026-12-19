@@ -1,3 +1,3 @@
-"""AWS + Snowflake data platform: ingestion tasks, mock sources and DAG helpers."""
+"""AWS + Snowflake data platform: ingestion tasks and their notifications."""
 
 __version__ = "0.1.0"

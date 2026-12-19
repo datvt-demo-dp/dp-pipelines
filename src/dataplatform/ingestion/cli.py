@@ -140,26 +140,6 @@ def ingest_ads(verbose: Verbose = False) -> None:
     _run(get_settings(), "ads_api", run_ads_api)
 
 
-@app.command("notify")
-def notify_command(
-    title: Annotated[str, typer.Argument(help="Notification title.")],
-    description: Annotated[str, typer.Option("--description", "-d")] = "",
-    level: Annotated[
-        str, typer.Option("--level", "-l", help="failure|success|warning")
-    ] = "failure",
-    verbose: Verbose = False,
-) -> None:
-    """Posts a message to Discord. Used by CI and by Airflow callbacks."""
-    _configure_logging(verbose)
-    settings = get_settings()
-    notifier = _notifier(settings)
-    send = {"failure": notifier.failure, "success": notifier.success, "warning": notifier.warning}
-    if level not in send:
-        raise typer.BadParameter(f"level must be one of {', '.join(send)}")
-    sent = send[level](title, description)
-    typer.echo("Sent." if sent else "Discord is not configured; nothing sent.")
-
-
 @app.command("check-config")
 def check_config(verbose: Verbose = False) -> None:
     """Prints the resolved configuration, with secrets masked. Handy in a new environment."""

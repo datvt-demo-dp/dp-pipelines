@@ -25,10 +25,6 @@ from dlt.common.schema.typing import TSchemaContract, TTableSchema
 
 logger = logging.getLogger(__name__)
 
-#: Columns dlt's replication source adds to every landed row.
-LSN_COLUMN = "_dlt_lsn"
-DELETED_AT_COLUMN = "_dlt_deleted_ts"
-
 #: New tables and columns are adopted automatically; a changed data type stops
 #: the load loudly instead of silently coercing or dropping data.
 LANDING_SCHEMA_CONTRACT: TSchemaContract = {

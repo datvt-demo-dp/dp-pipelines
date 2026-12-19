@@ -66,11 +66,6 @@ class PlatformConfig:
             }
         }
 
-    @property
-    def is_cloud(self) -> bool:
-        """False in the local compose stack, where there is no ECS."""
-        return self.environment in {"nonprod", "prod"}
-
 
 @lru_cache
 def get_config() -> PlatformConfig:

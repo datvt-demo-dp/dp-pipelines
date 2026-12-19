@@ -103,7 +103,7 @@ def test_network_error_is_retried() -> None:
     notifier, session = _notifier(
         [requests.ConnectionError("down"), FakeResponse(204)], max_attempts=2
     )
-    assert notifier.warning("t") is True
+    assert notifier.success("t") is True
     assert len(session.calls) == 2
 
 

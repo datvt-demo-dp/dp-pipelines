@@ -44,16 +44,3 @@ def notify_failure(context: dict[str, Any]) -> None:
         )
     except Exception:
         logger.exception("Could not post the failure notification to Discord")
-
-
-def notify_sla_miss(*args: Any, **kwargs: Any) -> None:
-    """Airflow SLA-miss callback: warns in Discord that a DAG ran late."""
-    try:
-        from dataplatform.notify import DiscordNotifier
-
-        config = get_config()
-        DiscordNotifier(
-            webhook_url=config.discord_webhook_url, environment=config.environment
-        ).warning("Airflow SLA missed", f"args={args!r} kwargs={sorted(kwargs)}")
-    except Exception:
-        logger.exception("Could not post the SLA notification to Discord")

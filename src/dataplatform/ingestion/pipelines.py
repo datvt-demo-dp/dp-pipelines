@@ -34,7 +34,6 @@ class IngestionResult:
     pipeline_name: str
     row_counts: dict[str, int]
     summary: str
-    initial_snapshot: bool = False
     #: Tables whose current rows this run loaded: all of them on a first run or
     #: reset, only the newly configured ones otherwise.
     backfilled_tables: tuple[str, ...] = ()
@@ -133,7 +132,6 @@ def run_app_db_cdc(settings: Settings, *, reset: bool = False) -> IngestionResul
         pipeline_name=APP_DB_PIPELINE,
         row_counts=row_counts,
         summary=summarise(load_info, settings.appdb_table_list),
-        initial_snapshot=setup.slot_created and bool(setup.snapshots),
         backfilled_tables=setup.tables if setup.snapshots else (),
     )
 

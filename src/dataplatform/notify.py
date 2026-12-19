@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 #: Discord embed colours.
 COLOUR_FAILURE = 0xD64550
 COLOUR_SUCCESS = 0x3BA55D
-COLOUR_WARNING = 0xE3A008
 
 #: Discord rejects embed descriptions longer than this.
 MAX_DESCRIPTION = 4000
@@ -158,12 +157,6 @@ class DiscordNotifier:
         """Posts a success notification."""
         return self.send(
             Notification(title=title, description=description, colour=COLOUR_SUCCESS, fields=fields)
-        )
-
-    def warning(self, title: str, description: str = "", **fields: str) -> bool:
-        """Posts a warning notification."""
-        return self.send(
-            Notification(title=title, description=description, colour=COLOUR_WARNING, fields=fields)
         )
 
 

@@ -1,4 +1,4 @@
-"""Builds the dlt destination (and optional S3 staging) from settings."""
+"""Builds the dlt destination from settings."""
 
 from __future__ import annotations
 
@@ -46,24 +46,7 @@ def build_destination(settings: Settings) -> Destination[Any, Any]:
         credentials["private_key_passphrase"] = (
             settings.snowflake_private_key_passphrase.get_secret_value()
         )
-    return dlt.destinations.snowflake(
-        credentials=credentials,
-        # None is dlt's default and means "build a temporary stage", which
-        # needs credentials of its own. See Settings.snowflake_stage_name.
-        stage_name=settings.snowflake_stage_name,
-    )
-
-
-def build_staging(settings: Settings) -> Destination[Any, Any] | None:
-    """Returns the filesystem staging destination, when an S3 bucket is set.
-
-    Staging through S3 means Snowflake loads with COPY from Parquet instead of
-    row-wise inserts. The ECS task role grants the bucket access, so no keys
-    are passed here.
-    """
-    if not settings.staging_bucket:
-        return None
-    return dlt.destinations.filesystem(bucket_url=f"s3://{settings.staging_bucket}")
+    return dlt.destinations.snowflake(credentials=credentials)
 
 
 def make_pipeline(
@@ -85,7 +68,6 @@ def make_pipeline(
     return dlt.pipeline(
         pipeline_name=pipeline_name,
         destination=build_destination(settings),
-        staging=build_staging(settings),
         dataset_name=dataset_name or settings.dataset_name,
         progress="log",
     )
