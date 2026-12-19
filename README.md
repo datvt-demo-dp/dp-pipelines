@@ -86,9 +86,32 @@ The landing zone runs under this dlt schema contract:
 {"tables": "evolve", "columns": "evolve", "data_type": "freeze"}
 ```
 
-A new column is adopted on the next run with no code change. A new *table* is not:
-add it to `DP_APPDB_TABLES`, then run `ingest-app-db --reset` once. A
-**changed data type** stops the load and raises an alert, because silently
+A new column is adopted on the next run with no code change. A new *table* takes
+two steps, one automatic and one deliberate:
+
+1. **Ingestion is automatic.** Add the name to `DP_APPDB_TABLES`. The next run
+   publishes the table, backfills just that table, and carries on with the change
+   stream; nothing else is reloaded. The run waits (up to
+   `DP_BACKFILL_OPEN_TRANSACTION_WAIT_SECONDS`, default 300) for transactions that
+   were already open when the table was published, and fails rather than read
+   around one -- it is safe to repeat. The table needs a primary key, and the
+   role needs to own it for `ALTER PUBLICATION`.
+2. **Modelling is deliberate.** Add the dbt source entry and a
+   `stg_app__<table>.sql` model.
+
+`ingest-app-db --reset` is something else: a true rebuild. It recreates the slot
+and *replaces* every CDC landing table with a fresh snapshot, so rows deleted at
+the source disappear from landing too. The incremental dbt models keep their old
+versions of those keys, so **run `ops_dbt_full_refresh` afterwards**. Run it by
+hand, never alongside a scheduled run. If it dies half-way, the next ordinary run
+backfills every table again, which leaves a second copy of the rows in landing
+(dbt drops identical versions); a later `--reset` clears it.
+
+Removing a table from `DP_APPDB_TABLES` stops it being modelled but not being
+published: its landing rows stay and the slot keeps decoding its changes. To stop
+that, `ALTER PUBLICATION dp_app_pub DROP TABLE app.<table>` by hand.
+
+A **changed data type** stops the load and raises an alert, because silently
 coercing it would corrupt history that cannot be reconstructed.
 
 Try it:
@@ -96,14 +119,14 @@ Try it:
 ```bash
 make up                 # start the local stack
 make ingest-app-db      # first load: creates the slot, lands the snapshot
-make evolve-schema      # ALTER TABLE app.users ADD COLUMN marketing_opt_in
+# in the simulators repository: add the column, e.g.
+#   ALTER TABLE app.users ADD COLUMN marketing_opt_in text
 make ingest-app-db      # the new column appears
 ```
 
-`make evolve-schema` runs the seeder from the simulators repository. Adding the
-column is the *source system's* business, which is why it is a one-line command
-over there rather than a DAG in here. Nothing in this repository changes, and
-that is the demonstration.
+Adding the column is the *source system's* business, which is why it happens over
+there rather than in a DAG in here. Nothing in this repository changes, and that
+is the demonstration.
 
 `_dlt_lsn` and `_dlt_deleted_ts` are declared on the initial-snapshot resources
 as well as the change stream, so the landing schema is identical from the very
@@ -139,7 +162,7 @@ Floci (local AWS), which runs the image you built; the task loads into your own
 prefixed schemas in the nonprod database.
 
 ```
-simulators -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> NONPROD.DAT_DEV_LANDING
+simulators (by hand) -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> NONPROD.DAT_DEV_LANDING
                                                -> dbt-runner:local -> NONPROD.DAT_DEV_MARTS
 ```
 
@@ -148,8 +171,9 @@ make install                # development virtualenv
 make images                 # build the ingestion and dbt images (needs docker buildx)
 docker compose -f compose/docker-compose.yml up -d floci
 make -C ../data-platform-infra local-apply       # cluster and task definitions, in Floci
-make up                     # Postgres, simulators, Airflow, Metabase
-make -C ../data-platform-simulators workspace-seed   # once: the workspace product's tables
+make up                     # Postgres, Floci, Airflow, Metabase
+# run the simulators by hand (not in compose): the app-database seeder against
+# localhost:55432/appdb, and the ads API on localhost:8000
 ```
 
 Then run `ingest_app_db` and `ingest_ads_api` at http://localhost:8081;
@@ -194,7 +218,7 @@ this package with `--no-deps`, since the DAGs import only
 
 | DAG | Schedule | Does |
 | --- | --- | --- |
-| `ingest_app_db` | hourly | CDC into the landing zone; sets replication up on its first run |
+| `ingest_app_db` | hourly | CDC into the landing zone; sets replication up on its first run and backfills added tables |
 | `ingest_ads_api` | every 6h | campaigns and daily insights |
 | `transform_dbt` | on both landing assets | `dbt snapshot`, `dbt build`, source freshness |
 | `ops_dbt_full_refresh` | manual | rebuilds every incremental model |

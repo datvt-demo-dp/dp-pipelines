@@ -67,13 +67,12 @@ images: ## Build the ingestion and dbt images the local Airflow runs (needs dock
 	$(MAKE) -C ../data-platform-dbt image
 
 .PHONY: up
-up: ## Build and start the local stack (Postgres, Floci, simulators, Airflow, Metabase)
+up: ## Build and start the local stack (Postgres, Floci, Airflow, Metabase)
 	$(COMPOSE) pull --quiet --ignore-buildable
 	$(COMPOSE) up -d --build
 	@echo
 	@echo "  Airflow   http://localhost:$${AIRFLOW_PORT:-8081}"
 	@echo "  Metabase  http://localhost:$${METABASE_PORT:-3000}"
-	@echo "  Ads API   http://localhost:$${ADS_API_PORT:-8000}/docs"
 	@echo "  Floci     http://localhost:$${FLOCI_PORT:-4566}/_floci/ui"
 	@echo "  Postgres  $(APPDB_DSN)"
 
@@ -116,17 +115,3 @@ ingest-app-db: $(VENV) ## Run the CDC pipeline by hand, into your own landing sc
 ingest-ads: $(VENV) ## Run the advertising pipeline by hand, into your own landing schema
 	@$(INGEST) ingest-ads -v
 
-.PHONY: evolve-schema
-evolve-schema: ## Add a column to the source database, to demo schema evolution
-	@# The seeder lives in vuthanhdatt/data-platform-simulators; the next
-	@# `make ingest-app-db` adopts the column without any change here, which is
-	@# the whole demonstration.
-	docker compose -f compose/docker-compose.yml run --rm --no-deps \
-		-e APPDB_DSN=postgresql://postgres:postgres@postgres:5432/appdb \
-		appdb-seeder add-column --table users --column marketing_opt_in --type text
-
-.PHONY: seed
-seed: ## Generate one more round of source activity by hand
-	docker compose -f compose/docker-compose.yml run --rm --no-deps \
-		-e APPDB_DSN=postgresql://postgres:postgres@postgres:5432/appdb \
-		appdb-seeder run --rounds 1 --signups 40

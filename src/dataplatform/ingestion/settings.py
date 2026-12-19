@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     appdb_tables: str = "users,subscriptions,sessions,events"
     replication_slot: str = "dp_app_slot"
     replication_publication: str = "dp_app_pub"
+    # How long a backfill of a newly added table waits for transactions that were
+    # already open when the table was published. See wait_for_older_transactions.
+    backfill_open_transaction_wait_seconds: float = Field(default=300, ge=0)
 
     # --- source: advertising API -----------------------------------------
     ads_api_base_url: str = "http://localhost:8000"

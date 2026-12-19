@@ -6,9 +6,9 @@
 # `make local-apply` in data-platform-infra.
 #
 # The simulated sources -- the advertising API and the application-database
-# seeder -- are pulled from vuthanhdatt/data-platform-simulators rather than
-# built here. Override SIMULATORS_REGISTRY and SIMULATORS_TAG to run a local
-# build of them instead.
+# seeder, from vuthanhdatt/data-platform-simulators -- are not part of this
+# stack. Run them by hand against Postgres on localhost:55432 (database appdb)
+# and, for the ads API, on localhost:8000.
 
 name: dp
 
@@ -120,64 +120,6 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
-    restart: unless-stopped
-
-  # The two simulated source systems come from their own repository, as
-  # published images rather than a build here. They are scaffolding: nothing in
-  # this repository should have to be rebuilt to change how a fake ad platform
-  # behaves. Both are public, so no `docker login` is needed.
-  #   https://github.com/vuthanhdatt/data-platform-simulators
-  ads-api:
-    image: ${SIMULATORS_REGISTRY:-ghcr.io/vuthanhdatt/data-platform-simulators}/ads-api:${SIMULATORS_TAG:-latest}
-    environment:
-      ADS_API_KEY: ${ADS_API_KEY:-local-dev-key}
-      ADS_API_SEED: "42"
-      ADS_API_CAMPAIGNS: "24"
-      ADS_API_HISTORY_DAYS: "120"
-      # Non-zero on purpose: the dlt source's retry and backoff paths should be
-      # exercised every day locally, not only in a unit test.
-      ADS_API_RATE_LIMIT_RATE: "0.08"
-      ADS_API_FAILURE_RATE: "0.04"
-      ADS_API_TICK_SECONDS: "120"
-    ports:
-      - "${ADS_API_PORT:-8000}:8000"
-    # The image carries a HEALTHCHECK, which matters: `appdb-init` below waits
-    # for this service to be healthy, and a `service_healthy` dependency on a
-    # container with no healthcheck is a wait that never ends. It did exactly
-    # that here for a while -- the seeder and the backfill simply never started,
-    # and the local database stayed empty until somebody filled it by hand.
-    restart: unless-stopped
-
-  # Creates the application schema and 120 days of history, then exits.
-  appdb-init:
-    image: ${SIMULATORS_REGISTRY:-ghcr.io/vuthanhdatt/data-platform-simulators}/appdb-seeder:${SIMULATORS_TAG:-latest}
-    command: ["backfill", "--days", "120", "--signups-per-day", "40"]
-    environment:
-      APPDB_DSN: postgresql://postgres:postgres@postgres:5432/appdb
-      ADS_API_BASE_URL: http://ads-api:8000
-      ADS_API_KEY: ${ADS_API_KEY:-local-dev-key}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      ads-api:
-        condition: service_healthy
-    restart: "no"
-
-  # Keeps the application database changing locally, so every CDC run has
-  # something to carry: signups, sessions, plan upgrades, churn and hard
-  # deletes. Nothing schedules the seeder in a cloud environment -- there it is
-  # run by hand from the simulators repository -- but locally a stack that
-  # stops producing change stops demonstrating anything.
-  appdb-seeder:
-    image: ${SIMULATORS_REGISTRY:-ghcr.io/vuthanhdatt/data-platform-simulators}/appdb-seeder:${SIMULATORS_TAG:-latest}
-    command: ["run", "--interval", "30", "--signups", "5"]
-    environment:
-      APPDB_DSN: postgresql://postgres:postgres@postgres:5432/appdb
-      ADS_API_BASE_URL: http://ads-api:8000
-      ADS_API_KEY: ${ADS_API_KEY:-local-dev-key}
-    depends_on:
-      appdb-init:
-        condition: service_completed_successfully
     restart: unless-stopped
 
   airflow-init:

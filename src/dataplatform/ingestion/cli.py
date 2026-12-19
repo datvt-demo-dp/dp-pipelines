@@ -64,13 +64,20 @@ def _notify_safely(send: Callable[[], object]) -> None:
 def _report(settings: Settings, result: IngestionResult) -> None:
     tables = ", ".join(f"{name}={count}" for name, count in sorted(result.row_counts.items()))
     logger.info("%s finished: %s | %s", result.pipeline_name, result.summary, tables or "no rows")
-    if settings.notify_on_success:
+    backfilled = ", ".join(result.backfilled_tables)
+    if backfilled:
+        # Easy to miss in a table of row counts, and it is the one line that
+        # explains why this run landed far more than an hour of changes.
+        logger.warning("Backfilled the current rows of: %s", backfilled)
+    if settings.notify_on_success or backfilled:
+        fields = {"rows": str(result.total_rows), "tables": tables or "none"}
+        if backfilled:
+            fields["backfilled"] = backfilled
         _notify_safely(
             lambda: _notifier(settings).success(
                 f"Ingestion succeeded: {result.pipeline_name}",
                 result.summary,
-                rows=str(result.total_rows),
-                tables=tables or "none",
+                **fields,
             )
         )
 
@@ -102,17 +109,25 @@ Verbose = Annotated[bool, typer.Option("--verbose", "-v", help="Log at DEBUG lev
 def ingest_app_db(
     reset: Annotated[
         bool,
-        typer.Option("--reset", help="Recreate the slot and reload the initial snapshot."),
+        typer.Option(
+            "--reset",
+            help="Rebuild: recreate the slot and replace the CDC landing tables with a "
+            "fresh snapshot. Run ops_dbt_full_refresh afterwards.",
+        ),
     ] = False,
     verbose: Verbose = False,
 ) -> None:
     """Lands application-database changes (CDC) in the append-only landing zone.
 
     The first run against a fresh database also creates the publication and slot
-    and loads the initial snapshot; there is no separate bootstrap command.
-    `--reset` does that again from scratch, which is useful locally and
-    destructive anywhere else: the landing zone gains a second full copy of
-    every table.
+    and loads the initial snapshot; there is no separate bootstrap command. A
+    table added to DP_APPDB_TABLES is backfilled by the next run, on its own.
+
+    `--reset` is a true rebuild: it recreates the slot and replaces every CDC
+    landing table with a fresh snapshot, so rows deleted at the source disappear
+    from landing too. The incremental dbt models keep their old versions of
+    those keys, so run the `ops_dbt_full_refresh` DAG (or `dbt build
+    --full-refresh`) afterwards. Run it by hand, never alongside a scheduled run.
     """
     _configure_logging(verbose)
     _run(get_settings(), "app_db_cdc", run_app_db_cdc, reset=reset)

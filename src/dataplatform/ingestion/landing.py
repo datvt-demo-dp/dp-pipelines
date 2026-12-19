@@ -16,7 +16,7 @@ vendored source stays byte-identical to upstream.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, cast
 
 import dlt
@@ -38,7 +38,7 @@ LANDING_SCHEMA_CONTRACT: TSchemaContract = {
 }
 
 
-def force_append_only(pipeline: dlt.Pipeline) -> list[str]:
+def force_append_only(pipeline: dlt.Pipeline, *, keep: Collection[str] = ()) -> list[str]:
     """Rewrites every data table in the pipeline schema to append-only.
 
     Only the hints that change *write* behaviour are touched:
@@ -56,6 +56,11 @@ def force_append_only(pipeline: dlt.Pipeline) -> list[str]:
     rewriting them would make every subsequent extract look like a column
     change to the ``data_type: freeze`` contract and fail the load.
 
+    ``keep`` names tables to leave exactly as extracted. ``--reset`` uses it for
+    its snapshot, which has to *replace* the table (truncate and insert in one
+    load) so the rebuild is atomic and an interrupted one leaves the old rows.
+    The next run's call puts those tables back to append.
+
     Returns the table names whose write disposition actually changed.
     """
     schema = pipeline.default_schema
@@ -64,6 +69,8 @@ def force_append_only(pipeline: dlt.Pipeline) -> list[str]:
     # columns are still hint-only would otherwise be skipped and that first load
     # would run as a MERGE, collapsing any repeated key inside the first batch.
     for name in schema.data_table_names(seen_data_only=False, include_incomplete=True):
+        if name in keep:
+            continue
         table: TTableSchema = schema.tables[name]
         if table.get("write_disposition") != "append":
             changed.append(name)
@@ -85,6 +92,7 @@ def load_append_only(
     table_name: str | None = None,
     write_disposition: str = "append",
     schema_contract: TSchemaContract | None = None,
+    keep_disposition: Collection[str] = (),
 ) -> LoadInfo:
     """Runs a dlt pipeline so the destination tables stay append-only.
 
@@ -106,7 +114,7 @@ def load_append_only(
     # API run lost its incremental cursor and re-landed everything each time.
     pipeline.sync_destination()
     pipeline.extract(data, **extract_kwargs)
-    force_append_only(pipeline)
+    force_append_only(pipeline, keep=keep_disposition)
     pipeline.normalize()
     return pipeline.load()
 
