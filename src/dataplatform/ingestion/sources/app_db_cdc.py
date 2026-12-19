@@ -111,6 +111,9 @@ def snapshotted_tables(pipeline: dlt.Pipeline, *, slot_exists: bool) -> set[str]
     copy of every table. An empty list is different from an absent key: it is
     what ``--reset`` leaves behind until its snapshot lands, and means "none".
     """
+    if pipeline.default_schema_name is None:
+        # Nothing has ever been loaded, so there is no schema to ask either.
+        return set()
     sources = pipeline.state.get("sources", {})
     source_state = sources.get(pipeline.default_schema.name, {})
     recorded = source_state.get(SNAPSHOTTED_TABLES_KEY)

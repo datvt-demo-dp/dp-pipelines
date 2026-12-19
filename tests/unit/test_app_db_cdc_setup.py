@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,7 +14,7 @@ from dataplatform.ingestion.sources import app_db_cdc as cdc
 
 def _pipeline(state: dict[str, Any], landed: list[str]) -> Any:
     schema = SimpleNamespace(name="app_db_cdc", data_table_names=lambda **_: landed)
-    return SimpleNamespace(state=state, default_schema=schema)
+    return SimpleNamespace(state=state, default_schema=schema, default_schema_name=schema.name)
 
 
 def test_recorded_tables_are_used_as_they_are() -> None:
@@ -37,6 +38,13 @@ def test_unrecorded_environment_with_a_slot_trusts_what_has_landed() -> None:
 
 def test_unrecorded_environment_without_a_slot_has_nothing() -> None:
     assert cdc.snapshotted_tables(_pipeline({}, landed=["users"]), slot_exists=False) == set()
+
+
+def test_a_pipeline_that_never_ran_has_nothing(tmp_path: Path) -> None:
+    # A real pipeline: asking it for a default schema it does not have raises.
+    pipeline = dlt.pipeline("never_ran", pipelines_dir=str(tmp_path), destination="dummy")
+    assert cdc.snapshotted_tables(pipeline, slot_exists=False) == set()
+    assert cdc.snapshotted_tables(pipeline, slot_exists=True) == set()
 
 
 class _Calls:
