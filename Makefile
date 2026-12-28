@@ -98,7 +98,7 @@ ps: ## Show the local stack's containers
 # your own schema in nonprod.
 DEV_PREFIX ?= dat_dev
 DEV_KEY ?= $(INFRA)/.keys/snowflake_$(DEV_PREFIX)_key.p8
-APPDB_TABLES ?= users,subscriptions,sessions,events,workspaces,workspace_members,member_activity,subscription_changes,invoices
+APPDB_TABLES ?= users,sessions,events,workspaces,workspace_members,member_activity,subscription_changes,invoices
 INGEST = DP_ENVIRONMENT=local DP_LANDING_SCHEMA=$(DEV_PREFIX)_landing \
 	DP_SNOWFLAKE_ACCOUNT=HJLFWEB-HO45750 DP_SNOWFLAKE_USER=$(DEV_PREFIX) \
 	DP_SNOWFLAKE_ROLE=NONPROD_DEVELOPER DP_SNOWFLAKE_WAREHOUSE=NONPROD_LOADING_WH \

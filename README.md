@@ -162,7 +162,7 @@ Floci (local AWS), which runs the image you built; the task loads into your own
 prefixed schemas in the nonprod database.
 
 ```
-simulators (by hand) -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> NONPROD.DAT_DEV_LANDING
+demo data (by hand) -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> NONPROD.DAT_DEV_LANDING
                                                -> dbt-runner:local -> NONPROD.DAT_DEV_MARTS
 ```
 
@@ -172,11 +172,10 @@ make images                 # build the ingestion and dbt images (needs docker b
 docker compose -f compose/docker-compose.yml up -d floci
 make -C ../data-platform-infra local-apply       # cluster and task definitions, in Floci
 make up                     # Postgres, Floci, Airflow, Metabase
-# run the simulators by hand (not in compose): the app-database seeder against
-# localhost:55432/appdb, and the ads API on localhost:8000
+# load the application's tables into localhost:55432/appdb by hand
 ```
 
-Then run `ingest_app_db` and `ingest_ads_api` at http://localhost:8081;
+Then run `ingest_app_db` at http://localhost:8081;
 `transform_dbt` follows by itself. After a code change, `make images` is enough:
 the next task uses the new image. One Postgres holds the app data, Airflow's
 metadata and Metabase's.
@@ -185,7 +184,6 @@ metadata and Metabase's.
 | --- | --- |
 | Airflow | <http://localhost:8081> (no login locally) |
 | Metabase | <http://localhost:3000> |
-| Advertising API | <http://localhost:8000/docs> |
 | Floci (local AWS) | <http://localhost:4566/_floci/ui> |
 | Postgres | `postgresql://postgres:postgres@localhost:55432/appdb` |
 
@@ -219,19 +217,19 @@ this package with `--no-deps`, since the DAGs import only
 | DAG | Schedule | Does |
 | --- | --- | --- |
 | `ingest_app_db` | hourly | CDC into the landing zone; sets replication up on its first run and backfills added tables |
-| `ingest_ads_api` | every 6h | campaigns and daily insights |
-| `transform_dbt` | on both landing assets | `dbt snapshot`, `dbt build`, source freshness |
+| `ingest_ads_api` | every 6h, paused | campaigns and daily insights; needs an ads API, which no environment runs |
+| `transform_dbt` | on the `landing.app_db` asset | `dbt snapshot`, `dbt build`, source freshness |
 | `ops_dbt_full_refresh` | manual | rebuilds every incremental model |
 
 Four DAGs, and three of them are the platform. There used to be eight. The
 others seeded the simulated source, bootstrapped the replication slot, reset it,
 and added a column to demonstrate schema evolution -- all of which are things
 done *to* this platform rather than *by* it. The slot now sets itself up, and
-the source-system jobs live with the source system, in the simulators
-repository. What is left in Airflow is the work.
+the source-system jobs live with the source system. What is left in Airflow is the work.
 
-`transform_dbt` is scheduled on **assets**, not a clock: it starts when both
-ingestion DAGs have refreshed their landing zone, so it never races a slow load.
+`transform_dbt` is scheduled on **assets**, not a clock: it starts when
+`ingest_app_db` has refreshed its landing zone, so it never races a slow load.
+It does not wait for `ingest_ads_api`, which is paused.
 
 Every pipeline step is one container run on Fargate, launched with
 `EcsRunTaskOperator(deferrable=True)` — a waiting task releases its worker slot

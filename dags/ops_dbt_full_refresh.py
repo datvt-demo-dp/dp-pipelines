@@ -8,8 +8,8 @@ There used to be three more. `ops_init_replication` and `ops_reset_replication`
 created the replication slot and reloaded its snapshot; `ingest_app_db` now does
 that itself on its first run, so there is no setup step left to trigger. The
 third added a column to the source database to demonstrate schema evolution,
-which belongs with the thing that owns the source: `simulators-appdb
-add-column` in data-platform-simulators. The next `ingest_app_db` run adopts the
+which belongs with whoever owns the source: an `ALTER TABLE` in the application
+database. The next `ingest_app_db` run that lands a changed row adopts the
 column without anybody touching a pipeline, and that is the demonstration.
 """
 
