@@ -24,8 +24,8 @@ def run_container(
     task_id: str,
     command: list[str],
     *,
-    task_definition: str | None = None,
-    container_name: str | None = None,
+    task_definition: str,
+    container_name: str,
     config: PlatformConfig | None = None,
     **operator_kwargs: Any,
 ) -> EcsRunTaskOperator:
@@ -39,7 +39,7 @@ def run_container(
     overrides: dict[str, Any] = {
         "containerOverrides": [
             {
-                "name": container_name or config.ingestion_container,
+                "name": container_name,
                 "command": command,
             }
         ]
@@ -50,14 +50,14 @@ def run_container(
         aws_conn_id=config.aws_conn_id,
         region_name=config.aws_region,
         cluster=config.ecs_cluster,
-        task_definition=task_definition or config.ingestion_task_definition,
+        task_definition=task_definition,
         launch_type="FARGATE",
         overrides=overrides,
         network_configuration=config.network_configuration,
         # Stream the container's CloudWatch logs into the Airflow task log, so a
         # failure is diagnosable without leaving the UI.
         awslogs_group=config.log_group,
-        awslogs_stream_prefix=f"ecs/{container_name or config.ingestion_container}",
+        awslogs_stream_prefix=f"ecs/{container_name}",
         awslogs_fetch_interval=timedelta(seconds=10),
         wait_for_completion=True,
         deferrable=True,
@@ -68,13 +68,20 @@ def run_container(
     )
 
 
-def run_ingestion(task_id: str, command: list[str], **kwargs: Any) -> EcsRunTaskOperator:
-    """Runs a `dataplatform` CLI command in the ingestion image."""
+def run_ingestion(
+    task_id: str, pipeline: str, command: list[str], **kwargs: Any
+) -> EcsRunTaskOperator:
+    """Runs a `dataplatform` CLI command in the ingestion image.
+
+    `pipeline` is the pipeline's key in data-platform-infra's
+    `modules/environment/pipelines.tf`. It chooses the task definition, and so
+    the settings and secrets the container gets.
+    """
     config = kwargs.pop("config", None) or get_config()
     return run_container(
         task_id,
         command,
-        task_definition=config.ingestion_task_definition,
+        task_definition=config.ingestion_task_definition(pipeline),
         container_name=config.ingestion_container,
         config=config,
         **kwargs,

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from dataplatform.ingestion.settings import Settings, get_settings
+from dataplatform.ingestion.pipelines.ads_api import AdsApiSettings
+from dataplatform.ingestion.pipelines.app_db import AppDbSettings
+from dataplatform.ingestion.settings import Settings
 
 
 def test_defaults_are_safe_for_local_use() -> None:
@@ -17,16 +19,16 @@ def test_defaults_are_safe_for_local_use() -> None:
 def test_values_are_read_from_dp_prefixed_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DP_ENVIRONMENT", "prod")
     monkeypatch.setenv("DP_APPDB_TABLES", " users , sessions ,, events ")
-    settings = Settings()
+    monkeypatch.setenv("DP_APPDB_DSN", "postgresql://u:p@h/db")
+    settings = AppDbSettings()
     assert settings.environment == "prod"
     assert settings.appdb_table_list == ("users", "sessions", "events")
 
 
 def test_secrets_are_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DP_APPDB_DSN", "postgresql://u:p@h/db")
-    settings = Settings()
+    settings = AppDbSettings()
     assert "p@h" not in str(settings.appdb_dsn)
-    assert settings.appdb_dsn is not None
     assert settings.appdb_dsn.get_secret_value() == "postgresql://u:p@h/db"
 
 
@@ -43,11 +45,29 @@ def test_invalid_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_page_size_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DP_ADS_API_PAGE_SIZE", "5000")
+    monkeypatch.setenv("DP_ADS_API_BASE_URL", "http://localhost:8000")
     with pytest.raises(ValueError, match="ads_api_page_size"):
-        Settings()
+        AdsApiSettings()
 
 
-def test_get_settings_is_cached() -> None:
-    get_settings.cache_clear()
-    assert get_settings() is get_settings()
-    get_settings.cache_clear()
+@pytest.mark.parametrize(
+    ("settings", "missing"),
+    [(AppDbSettings, "appdb_dsn"), (AdsApiSettings, "ads_api_base_url")],
+)
+def test_a_missing_pipeline_setting_is_named(settings: type[Settings], missing: str) -> None:
+    with pytest.raises(ValueError, match=missing):
+        settings()
+
+
+def test_a_pipeline_does_not_need_another_pipelines_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DP_APPDB_DSN", "postgresql://u:p@h/db")
+    assert AppDbSettings().environment == "local"
+
+
+def test_a_validation_error_does_not_quote_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DP_SNOWFLAKE_PRIVATE_KEY", "topsecret")
+    with pytest.raises(ValueError) as error:
+        AppDbSettings()
+    assert "topsecret" not in str(error.value)

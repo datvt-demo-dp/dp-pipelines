@@ -4,27 +4,32 @@ Every value an ECS task needs is injected either as a plain environment
 variable (non-secret) or by the ECS agent from AWS Secrets Manager (secret).
 Nothing is read from a file on disk, so the same image runs locally and in both
 cloud environments with no baked-in configuration.
+
+`Settings` is what every pipeline needs. What only one pipeline needs is a
+subclass beside that pipeline, in `pipelines/`, so a required value can be marked
+as required: a missing one fails at start-up, by name.
 """
 
 from __future__ import annotations
 
-from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, computed_field
+from pydantic import SecretStr, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "nonprod", "prod"]
 
 
 class Settings(BaseSettings):
-    """Platform settings shared by every ingestion task."""
+    """Settings shared by every pipeline."""
 
     model_config = SettingsConfigDict(
         env_prefix="DP_",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A validation error otherwise quotes the values it was given, secrets too.
+        hide_input_in_errors=True,
     )
 
     environment: Environment = "local"
@@ -42,47 +47,12 @@ class Settings(BaseSettings):
 
     landing_schema: str = "landing"
 
-    # --- source: application database (CDC) ------------------------------
-    appdb_dsn: SecretStr | None = None
-    appdb_schema: str = "app"
-    appdb_tables: str = (
-        "users,sessions,events,workspaces,workspace_members,member_activity,subscription_changes"
-    )
-    replication_slot: str = "dp_app_slot"
-    replication_publication: str = "dp_app_pub"
-    # How long a backfill of a newly added table waits for transactions that were
-    # already open when the table was published. See wait_for_older_transactions.
-    backfill_open_transaction_wait_seconds: float = Field(default=300, ge=0)
-
-    # --- source: advertising API -----------------------------------------
-    ads_api_base_url: str = "http://localhost:8000"
-    ads_api_key: SecretStr | None = None
-    ads_api_page_size: int = Field(default=100, ge=1, le=1000)
-    # Days of already-ingested history the daily-stats resource re-reads on
-    # every run. Ad platforms restate spend and conversions for several days
-    # after the fact, and the landing zone keeps every version, so this is the
-    # window in which a correction can still be caught. Zero would mean trusting
-    # the first number the API ever gave for a day.
-    ads_api_lookback_days: int = Field(default=7, ge=0, le=90)
-
     # --- observability ----------------------------------------------------
     discord_webhook_url: SecretStr | None = None
     notify_on_success: bool = False
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def appdb_table_list(self) -> tuple[str, ...]:
-        """Source tables to replicate, as a tuple."""
-        return tuple(t.strip() for t in self.appdb_tables.split(",") if t.strip())
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
     def dataset_name(self) -> str:
         """Landing schema the pipelines write into."""
         return self.landing_schema
-
-
-@lru_cache
-def get_settings() -> Settings:
-    """Process-wide settings singleton."""
-    return Settings()

@@ -33,15 +33,6 @@ class PlatformConfig:
         default_factory=lambda: os.environ.get("DP_ASSIGN_PUBLIC_IP", "ENABLED")
     )
 
-    #: Task-definition *families*. Airflow uses the family's latest ACTIVE
-    #: revision, so a deploy from the pipelines or dbt repo takes effect without
-    #: redeploying Airflow itself.
-    ingestion_task_definition: str = field(
-        default_factory=lambda: os.environ.get("DP_INGESTION_TASK_DEFINITION", "local-ingestion")
-    )
-    dbt_task_definition: str = field(
-        default_factory=lambda: os.environ.get("DP_DBT_TASK_DEFINITION", "local-dbt-runner")
-    )
     ingestion_container: str = field(
         default_factory=lambda: os.environ.get("DP_INGESTION_CONTAINER", "ingestion")
     )
@@ -54,6 +45,19 @@ class PlatformConfig:
     discord_webhook_url: str | None = field(
         default_factory=lambda: os.environ.get("DP_DISCORD_WEBHOOK_URL") or None
     )
+
+    # Task-definition *families*, named as Terraform names them. Airflow uses a
+    # family's latest ACTIVE revision, so a deploy from the pipelines or dbt repo
+    # takes effect without redeploying Airflow itself.
+
+    def ingestion_task_definition(self, pipeline: str) -> str:
+        """Family of one ingestion pipeline."""
+        return f"{self.environment}-ingest-{pipeline}"
+
+    @property
+    def dbt_task_definition(self) -> str:
+        """Family of the dbt runner."""
+        return f"{self.environment}-dbt-runner"
 
     @property
     def network_configuration(self) -> dict[str, object]:

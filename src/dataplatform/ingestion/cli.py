@@ -1,8 +1,8 @@
 """Command-line entry point for every containerised ingestion task.
 
 One image, one entry point: Airflow's `EcsRunTaskOperator` only has to override
-the container command, so adding a pipeline never means a new task definition
-or a new image.
+the container command. Each pipeline has its own task definition, so that it is
+given only its own settings and secrets.
 """
 
 from __future__ import annotations
@@ -11,12 +11,15 @@ import logging
 import sys
 import traceback
 from collections.abc import Callable
+from enum import StrEnum
 from typing import Annotated
 
 import typer
 
-from dataplatform.ingestion.pipelines import IngestionResult, run_ads_api, run_app_db_cdc
-from dataplatform.ingestion.settings import Settings, get_settings
+from dataplatform.ingestion.pipelines.ads_api import AdsApiSettings, run_ads_api
+from dataplatform.ingestion.pipelines.app_db import AppDbSettings, run_app_db_cdc
+from dataplatform.ingestion.pipelines.result import IngestionResult
+from dataplatform.ingestion.settings import Settings
 from dataplatform.notify import DiscordNotifier
 
 app = typer.Typer(
@@ -24,6 +27,8 @@ app = typer.Typer(
     help="Ingestion tasks for the AWS + Snowflake data platform.",
     no_args_is_help=True,
     add_completion=False,
+    # A traceback with local variables in it would print secrets to the log.
+    pretty_exceptions_show_locals=False,
 )
 
 logger = logging.getLogger(__name__)
@@ -130,26 +135,45 @@ def ingest_app_db(
     --full-refresh`) afterwards. Run it by hand, never alongside a scheduled run.
     """
     _configure_logging(verbose)
-    _run(get_settings(), "app_db_cdc", run_app_db_cdc, reset=reset)
+    _run(AppDbSettings(), "app_db_cdc", run_app_db_cdc, reset=reset)
 
 
 @app.command("ingest-ads")
 def ingest_ads(verbose: Verbose = False) -> None:
     """Lands advertising campaigns and daily performance in the landing zone."""
     _configure_logging(verbose)
-    _run(get_settings(), "ads_api", run_ads_api)
+    _run(AdsApiSettings(), "ads_api", run_ads_api)
+
+
+class PipelineName(StrEnum):
+    """The pipelines, named as in their task definitions: `<env>-ingest-<name>`."""
+
+    APP_DB = "app-db"
+    ADS = "ads"
+
+
+PIPELINE_SETTINGS: dict[PipelineName, type[Settings]] = {
+    PipelineName.APP_DB: AppDbSettings,
+    PipelineName.ADS: AdsApiSettings,
+}
 
 
 @app.command("check-config")
-def check_config(verbose: Verbose = False) -> None:
+def check_config(
+    pipeline: Annotated[
+        PipelineName | None,
+        typer.Argument(help="Also show, and require, this pipeline's own settings."),
+    ] = None,
+    verbose: Verbose = False,
+) -> None:
     """Prints the resolved configuration, with secrets masked. Handy in a new environment."""
     _configure_logging(verbose)
-    settings = get_settings()
-    for field_name in sorted(type(settings).model_fields):
+    settings = PIPELINE_SETTINGS[pipeline]() if pipeline else Settings()
+    model = type(settings)
+    for field_name in sorted({**model.model_fields, **model.model_computed_fields}):
         value = getattr(settings, field_name)
         shown = "***set***" if value is not None and hasattr(value, "get_secret_value") else value
         typer.echo(f"{field_name:38} = {shown}")
-    typer.echo(f"{'appdb_table_list':38} = {settings.appdb_table_list}")
 
 
 if __name__ == "__main__":  # pragma: no cover

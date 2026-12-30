@@ -64,14 +64,32 @@ jobs:
             docker manifest inspect "$ref" > /dev/null
           done
 
-      # The simulated sources are deployed from their own repository, which owns
-      # their images. Nothing here touches ${ENVIRONMENT}-appdb-seeder or
-      # ${ENVIRONMENT}-ads-api.
-      - name: Point the ingestion task definition at the new image
+      # Terraform manages the whole task definition and reads the image tag from
+      # here, so an apply keeps the image this deploy ships. Saved first: if a
+      # later step fails, the next apply still moves towards this image.
+      - name: Save the image tag for Terraform
         run: |
-          ./scripts/deploy_image.sh \
-            "${ENVIRONMENT}-ingestion" ingestion \
-            "${REGISTRY}/ingestion:${IMAGE_TAG}"
+          set -euo pipefail
+          for image in ingestion airflow; do
+            aws ssm put-parameter --overwrite \
+              --name "/data-platform/${ENVIRONMENT}/images/${image}" \
+              --value "$IMAGE_TAG" > /dev/null
+          done
+
+      # Every pipeline has its own task definition, created by Terraform as
+      # <environment>-ingest-<pipeline>. A new one needs no change here.
+      - name: Point the ingestion task definitions at the new image
+        run: |
+          set -euo pipefail
+          families=$(aws ecs list-task-definition-families --status ACTIVE \
+            --family-prefix "${ENVIRONMENT}-ingest-" --query 'families[]' --output text)
+          if [[ -z "$families" || "$families" == "None" ]]; then
+            echo "No ${ENVIRONMENT}-ingest-* task definitions. Apply data-platform-infra first." >&2
+            exit 1
+          fi
+          for family in $families; do
+            ./scripts/deploy_image.sh "$family" ingestion "${REGISTRY}/ingestion:${IMAGE_TAG}"
+          done
 
       # The family names and container names are the ones modules/airflow in
       # data-platform-infra creates. `airflow-core` is one task running three

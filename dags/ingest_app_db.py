@@ -41,6 +41,7 @@ with DAG(
 ) as dag:
     run_ingestion(
         task_id="land_app_db_changes",
+        pipeline="app-db",
         command=["dataplatform", "ingest-app-db"],
         outlets=[APP_DB_LANDING],
     )

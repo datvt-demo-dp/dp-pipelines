@@ -37,6 +37,7 @@ with DAG(
 ) as dag:
     run_ingestion(
         task_id="land_ads_api",
+        pipeline="ads",
         command=["dataplatform", "ingest-ads"],
         outlets=[ADS_API_LANDING],
     )

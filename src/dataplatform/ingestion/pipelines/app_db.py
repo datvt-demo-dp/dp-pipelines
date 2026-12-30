@@ -1,17 +1,15 @@
-"""The two ingestion pipelines, as plain functions the CLI and tests both call."""
+"""The application database pipeline: change data capture from Postgres."""
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
-from typing import Any
 
-import requests
+from pydantic import Field, SecretStr, computed_field
 
 from dataplatform.ingestion.destinations import make_pipeline
 from dataplatform.ingestion.landing import landed_row_counts, load_append_only, summarise
+from dataplatform.ingestion.pipelines.result import IngestionResult
 from dataplatform.ingestion.settings import Settings
-from dataplatform.ingestion.sources.ads_api import ads_api_source
 from dataplatform.ingestion.sources.app_db_cdc import (
     change_stream,
     initialise_replication,
@@ -24,33 +22,30 @@ from dataplatform.ingestion.sources.app_db_cdc import (
 logger = logging.getLogger(__name__)
 
 APP_DB_PIPELINE = "app_db_cdc"
-ADS_API_PIPELINE = "ads_api"
 
 
-@dataclass
-class IngestionResult:
-    """What a pipeline run produced, for logs, notifications and tests."""
+class AppDbSettings(Settings):
+    """What only this pipeline needs."""
 
-    pipeline_name: str
-    row_counts: dict[str, int]
-    summary: str
-    #: Tables whose current rows this run loaded: all of them on a first run or
-    #: reset, only the newly configured ones otherwise.
-    backfilled_tables: tuple[str, ...] = ()
+    appdb_dsn: SecretStr
+    appdb_schema: str = "app"
+    appdb_tables: str = (
+        "users,sessions,events,workspaces,workspace_members,member_activity,subscription_changes"
+    )
+    replication_slot: str = "dp_app_slot"
+    replication_publication: str = "dp_app_pub"
+    # How long a backfill of a newly added table waits for transactions that were
+    # already open when the table was published. See wait_for_older_transactions.
+    backfill_open_transaction_wait_seconds: float = Field(default=300, ge=0)
 
+    @computed_field  # type: ignore[prop-decorator]
     @property
-    def total_rows(self) -> int:
-        """Rows landed across every table."""
-        return sum(self.row_counts.values())
+    def appdb_table_list(self) -> tuple[str, ...]:
+        """Source tables to replicate, as a tuple."""
+        return tuple(t.strip() for t in self.appdb_tables.split(",") if t.strip())
 
 
-def _require_dsn(settings: Settings) -> str:
-    if settings.appdb_dsn is None:
-        raise RuntimeError("DP_APPDB_DSN is not set; the CDC pipeline needs the source database.")
-    return settings.appdb_dsn.get_secret_value()
-
-
-def run_app_db_cdc(settings: Settings, *, reset: bool = False) -> IngestionResult:
+def run_app_db_cdc(settings: AppDbSettings, *, reset: bool = False) -> IngestionResult:
     """Lands the application database's changes in the append-only landing zone.
 
     **This is also the whole of the CDC setup.** On the very first run it
@@ -74,7 +69,7 @@ def run_app_db_cdc(settings: Settings, *, reset: bool = False) -> IngestionResul
     landing zone would be permanently missing everything that existed
     beforehand, and every run after that would succeed with nothing to do.
     """
-    credentials = make_credentials(_require_dsn(settings))
+    credentials = make_credentials(settings.appdb_dsn.get_secret_value())
     pipeline = make_pipeline(settings, APP_DB_PIPELINE)
     # Decide from the destination's state, not from an empty working directory.
     pipeline.sync_destination()
@@ -133,25 +128,4 @@ def run_app_db_cdc(settings: Settings, *, reset: bool = False) -> IngestionResul
         row_counts=row_counts,
         summary=summarise(load_info, settings.appdb_table_list),
         backfilled_tables=setup.tables if setup.snapshots else (),
-    )
-
-
-def run_ads_api(settings: Settings, *, session: requests.Session | None = None) -> IngestionResult:
-    """Lands advertising campaigns and daily performance in the landing zone.
-
-    `session` is for the tests, which point the source at a local socket.
-    """
-    pipeline = make_pipeline(settings, ADS_API_PIPELINE)
-    source: Any = ads_api_source(
-        base_url=settings.ads_api_base_url,
-        api_key=settings.ads_api_key.get_secret_value() if settings.ads_api_key else None,
-        page_size=settings.ads_api_page_size,
-        lookback_days=settings.ads_api_lookback_days,
-        session=session,
-    )
-    load_info = load_append_only(pipeline, source)
-    return IngestionResult(
-        pipeline_name=ADS_API_PIPELINE,
-        row_counts=landed_row_counts(pipeline),
-        summary=summarise(load_info),
     )

@@ -69,6 +69,8 @@ ignore = ["B008"]
 [tool.mypy]
 python_version = "3.12"
 packages = ["dataplatform"]
+# Knows that a settings class is filled from the environment, not by arguments.
+plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

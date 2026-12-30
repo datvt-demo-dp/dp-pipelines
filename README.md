@@ -139,10 +139,12 @@ that orders by it breaks until the first change happens to arrive.
 ```
 src/dataplatform/
   ingestion/
-    settings.py          configuration, entirely from the environment
+    settings.py          the settings every pipeline shares, from the environment
     destinations.py      Snowflake (key-pair auth)
     landing.py           the append-only guarantee
-    pipelines.py         the two pipelines as plain functions
+    pipelines/           one file per pipeline: its settings and its run function
+      app_db.py
+      ads_api.py
     cli.py               one entry point for every containerised task
     sources/
       app_db_cdc.py      Postgres logical replication
@@ -241,6 +243,17 @@ Airflow runs each task definition **family's latest ACTIVE revision**, so a
 deploy from this repository or from the dbt repository takes effect without
 redeploying Airflow.
 
+### Adding a pipeline
+
+1. `sources/<name>.py`: how to read the source.
+2. `pipelines/<name>.py`: its settings class and its run function.
+3. `cli.py`: its command, and its entry in `PIPELINE_SETTINGS`.
+4. `dags/ingest_<name>.py`, with `run_ingestion(pipeline="<name>", ...)`, and its
+   asset in `dags/assets.py`.
+5. In data-platform-infra, an entry in `modules/environment/pipelines.tf` and one
+   in `local/main.tf`. **Merge that first**: it creates the task definition the
+   DAG launches and the deploy updates.
+
 ## Tests
 
 ```bash
@@ -271,9 +284,9 @@ pointed at an image that did not exist, and nothing would have found out until
 the first real deploy.
 
 Deploys assume an AWS role through **GitHub OIDC**; there are no long-lived AWS
-keys. A deploy only swaps the image in each ECS task-definition family —
-Terraform still owns cpu, memory, roles, secrets and logging — so a deploy can
-never quietly undo an infrastructure change. Prod is
+keys. A deploy saves its image tag in Parameter Store and swaps the image in each
+ECS task-definition family. Terraform owns everything else in it, and reads the
+saved tag so that an apply keeps the deployed image. Prod is
 deployed only by starting its workflow by hand.
 
 ### Secrets and variables
@@ -316,7 +329,8 @@ visible to the repository (GHCR packages start private to the pusher).
 ## Configuration
 
 Every setting is an environment variable prefixed `DP_`; see
-[`.env.example`](.env.example) and `src/dataplatform/ingestion/settings.py`.
+[`.env.example`](.env.example), `src/dataplatform/ingestion/settings.py` for the
+shared ones and `src/dataplatform/ingestion/pipelines/` for each pipeline's own.
 Secrets are injected by the ECS agent from AWS Secrets Manager, never baked into
-an image. `dataplatform check-config` prints the resolved configuration with
+an image. `dataplatform check-config app-db` prints the resolved configuration with
 secrets masked, which is the quickest way to debug a new environment.

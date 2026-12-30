@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Points an existing ECS task-definition family at a new image.
 #
-# Terraform owns the shape of the task definition (cpu, memory, roles, secrets,
-# log configuration); a deploy only changes the image. Reading the live
-# definition and re-registering it with a new image keeps those two
-# responsibilities apart, so a deploy can never quietly undo an infrastructure
-# change -- and Airflow, which runs the family's latest ACTIVE revision, picks
-# the new image up without being redeployed itself.
+# Reads the live definition and registers it again with the new image. Everything
+# else in it belongs to Terraform, which reads the deployed tag from Parameter
+# Store (the workflow saves it) and so keeps this image on its next apply.
+# Airflow runs the family's latest ACTIVE revision, so a pipeline deploy needs
+# no Airflow redeploy.
 set -euo pipefail
 
 FAMILY="${1:?usage: deploy_image.sh <task-definition-family> <container-name[,container-name...]> <image>}"
@@ -16,7 +15,10 @@ CONTAINERS="${2:?at least one container name is required}"
 IMAGE="${3:?an image reference is required}"
 
 echo "Reading the live definition of ${FAMILY}..."
-current=$(aws ecs describe-task-definition --task-definition "$FAMILY" --query taskDefinition)
+# With its tags, which AWS returns separately: a revision registered without them
+# would show up as a change in the next Terraform plan.
+current=$(aws ecs describe-task-definition --task-definition "$FAMILY" --include TAGS \
+  | jq '.taskDefinition + (if (.tags // []) == [] then {} else {tags} end)')
 
 names=$(jq -nc --arg csv "$CONTAINERS" '$csv | split(",")')
 if ! jq -e --argjson names "$names" \
