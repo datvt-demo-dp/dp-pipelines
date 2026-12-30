@@ -8,12 +8,11 @@ platform.
 | [`data-platform-infra`](https://github.com/il-demo-datvt/data-platform-infra) | Terraform for AWS and Snowflake |
 | **`data-platform-pipelines`** | this repository: dlt ingestion and Airflow |
 | [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests and the `dbt-runner` image |
-| [`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators) | the simulated sources: a mock ad API and an app-database seeder |
 | [`dlt-source-pg-replication`](https://github.com/vuthanhdatt/dlt-source-pg-replication) | the `pg_replication` verified source, packaged |
 
-The last two are deliberately not here. A reader opening this repository should
+The last one is deliberately not here. A reader opening this repository should
 find a CDC pipeline, a landing zone and a set of DAGs -- not three thousand
-lines of vendored source and a fake ad server standing in front of them.
+lines of vendored source standing in front of them.
 
 ## What it does
 
@@ -27,8 +26,8 @@ advertising REST API ─────(HTTPS)─────┘                   
 
 Two sources, deliberately different in character:
 
-* **Application database** — a product OLTP schema (`users`, `subscriptions`,
-  `sessions`, `events`) read by **change data capture** over Postgres logical
+* **Application database** — a product OLTP schema (`users`, `sessions`,
+  `events` and four workspace tables) read by **change data capture** over Postgres logical
   replication. Inserts, updates and hard deletes all reach the landing zone.
   Feeds retention and cohort analysis.
 * **Advertising API** — a REST API with API-key auth, cursor pagination, rate
@@ -119,12 +118,13 @@ Try it:
 ```bash
 make up                 # start the local stack
 make ingest-app-db      # first load: creates the slot, lands the snapshot
-# in the simulators repository: add the column, e.g.
-#   ALTER TABLE app.users ADD COLUMN marketing_opt_in text
+# in the application database: add a column and change a row, e.g.
+#   ALTER TABLE app.users ADD COLUMN marketing_opt_in boolean;
+#   UPDATE app.users SET marketing_opt_in = true WHERE ...;
 make ingest-app-db      # the new column appears
 ```
 
-Adding the column is the *source system's* business, which is why it happens over
+Adding the column is the *source system's* business, which is why it happens
 there rather than in a DAG in here. Nothing in this repository changes, and that
 is the demonstration.
 
@@ -188,7 +188,8 @@ metadata and Metabase's.
 | Postgres | `postgresql://postgres:postgres@localhost:55432/appdb` |
 
 `make ingest-app-db` and `make ingest-ads` run the same pipelines straight from
-your working tree, without an image.
+your working tree, without an image. The advertising API is one Python file outside
+this repository, `interview/seed/ads_api.py`, listening on port 8000.
 
 ### Two virtualenvs, on purpose
 

@@ -5,10 +5,8 @@
 # schemas in the nonprod Snowflake database. The task definitions come from
 # `make local-apply` in data-platform-infra.
 #
-# The simulated sources -- the advertising API and the application-database
-# seeder, from vuthanhdatt/data-platform-simulators -- are not part of this
-# stack. Run them by hand against Postgres on localhost:55432 (database appdb)
-# and, for the ads API, on localhost:8000.
+# The advertising API is not part of this stack: it is one Python file,
+# `interview/seed/ads_api.py`, run by hand on localhost:8000.
 
 name: dp
 

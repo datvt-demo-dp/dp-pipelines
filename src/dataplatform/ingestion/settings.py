@@ -45,7 +45,9 @@ class Settings(BaseSettings):
     # --- source: application database (CDC) ------------------------------
     appdb_dsn: SecretStr | None = None
     appdb_schema: str = "app"
-    appdb_tables: str = "users,subscriptions,sessions,events"
+    appdb_tables: str = (
+        "users,sessions,events,workspaces,workspace_members,member_activity,subscription_changes"
+    )
     replication_slot: str = "dp_app_slot"
     replication_publication: str = "dp_app_pub"
     # How long a backfill of a newly added table waits for transactions that were

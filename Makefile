@@ -2,6 +2,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
+# Shared with the cloud environments. Without the file, alerts are only logged.
+export DP_DISCORD_WEBHOOK_URL ?= $(shell cat ../data-platform-infra/.keys/discord_webhook_url 2>/dev/null)
+
 COMPOSE := docker compose -f compose/docker-compose.yml
 VENV    := .venv
 DAGVENV := .venv-dags
@@ -98,12 +101,11 @@ ps: ## Show the local stack's containers
 # your own schema in nonprod.
 DEV_PREFIX ?= dat_dev
 DEV_KEY ?= $(INFRA)/.keys/snowflake_$(DEV_PREFIX)_key.p8
-APPDB_TABLES ?= users,sessions,events,workspaces,workspace_members,member_activity,subscription_changes
 INGEST = DP_ENVIRONMENT=local DP_LANDING_SCHEMA=$(DEV_PREFIX)_landing \
 	DP_SNOWFLAKE_ACCOUNT=HJLFWEB-HO45750 DP_SNOWFLAKE_USER=$(DEV_PREFIX) \
 	DP_SNOWFLAKE_ROLE=NONPROD_DEVELOPER DP_SNOWFLAKE_WAREHOUSE=NONPROD_LOADING_WH \
 	DP_SNOWFLAKE_DATABASE=NONPROD DP_SNOWFLAKE_PRIVATE_KEY="$$(cat $(DEV_KEY))" \
-	DP_APPDB_DSN="$(APPDB_DSN)" DP_APPDB_TABLES=$(APPDB_TABLES) \
+	DP_APPDB_DSN="$(APPDB_DSN)" \
 	DP_ADS_API_BASE_URL=http://localhost:$${ADS_API_PORT:-8000} \
 	DP_ADS_API_KEY=$${ADS_API_KEY:-local-dev-key} $(VENV)/bin/dataplatform
 
@@ -112,6 +114,6 @@ ingest-app-db: $(VENV) ## Run the CDC pipeline by hand, into your own landing sc
 	@$(INGEST) ingest-app-db -v
 
 .PHONY: ingest-ads
-ingest-ads: $(VENV) ## Run the advertising pipeline by hand, into your own landing schema
+ingest-ads: $(VENV) ## Run the advertising pipeline by hand; start interview/seed/ads_api.py first
 	@$(INGEST) ingest-ads -v
 

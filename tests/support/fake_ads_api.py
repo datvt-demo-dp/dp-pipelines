@@ -1,7 +1,7 @@
 """A stand-in advertising API, served over a real socket.
 
-The real one lives in `vuthanhdatt/data-platform-simulators` and is tested
-there. What the ingestion side needs to prove is different: that dlt's
+The demo has its own API with data in it. What these tests need to prove is
+different: that dlt's
 `rest_api` source, configured the way `sources/ads_api.py` configures it,
 follows the cursor, retries a 429, and asks for the right window on a second
 run. All three of those are observable only in the HTTP traffic, so the stub
