@@ -104,10 +104,9 @@ services:
       FLOCI_STORAGE_PERSISTENT_PATH: /var/lib/floci
     # The Floci image carries bash and almost nothing else -- no curl, no wget,
     # no nc, no python, not even grep -- so this probe is pure bash: a socket
-    # from /dev/tcp, a hand-written request line, and `[[ ]]` on the status. The
-    # original `curl` check could never pass; the container sat "unhealthy" for
-    # three hours while Floci answered every request it was given, and anything
-    # waiting on `condition: service_healthy` here would have waited forever.
+    # from /dev/tcp, a hand-written request line, and `[[ ]]` on the status. A
+    # `curl` check could never pass, and anything waiting on
+    # `condition: service_healthy` here would wait forever.
     healthcheck:
       test:
         - CMD

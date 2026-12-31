@@ -39,7 +39,7 @@ from pg_replication import (
 logger = logging.getLogger(__name__)
 
 
-#: dlt configuration section the vendored source resolves its credentials from.
+#: dlt configuration section the packaged source resolves its credentials from.
 CREDENTIALS_ENV_VAR = "SOURCES__PG_REPLICATION__CREDENTIALS"
 
 #: Replication metadata the change stream attaches to every row.
@@ -70,7 +70,7 @@ def make_credentials(dsn: str) -> ConnectionStringCredentials:
     SQLAlchemy to 2.0: 2.1 made psycopg v3 the default for that URL, and the
     source's type adapters reject a psycopg v3 connection.
 
-    Also exports the dlt configuration key the vendored source reads. Some of
+    Also exports the dlt configuration key the packaged source reads. Some of
     its helpers (``get_pg_version``) declare ``credentials`` as an injected
     config field and dlt resolves it even on the code path that already has an
     open cursor, so an explicitly passed credentials object is not enough on

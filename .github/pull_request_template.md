@@ -9,7 +9,7 @@
 ## Checks
 
 - [ ] `make check` passes locally
-- [ ] `make test-integration` passes, if ingestion changed
+- [ ] `ingest_app_db` ran locally, if ingestion changed
 - [ ] New behaviour has a test that would fail without the change
 - [ ] No secret, DSN or account identifier is committed
 

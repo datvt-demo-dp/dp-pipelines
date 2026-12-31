@@ -3,14 +3,6 @@
 It exists so the job an environment occasionally needs is run the same way as
 everything else -- same image, same logs, same alerting -- instead of from
 somebody's laptop.
-
-There used to be three more. `ops_init_replication` and `ops_reset_replication`
-created the replication slot and reloaded its snapshot; `ingest_app_db` now does
-that itself on its first run, so there is no setup step left to trigger. The
-third added a column to the source database to demonstrate schema evolution,
-which belongs with whoever owns the source: an `ALTER TABLE` in the application
-database. The next `ingest_app_db` run that lands a changed row adopts the
-column without anybody touching a pipeline, and that is the demonstration.
 """
 
 from __future__ import annotations
