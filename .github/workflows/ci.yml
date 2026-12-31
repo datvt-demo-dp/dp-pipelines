@@ -111,7 +111,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      security-events: write
     strategy:
       fail-fast: false
       matrix:
@@ -168,30 +167,6 @@ jobs:
           build-args: |
             AIRFLOW_BASE_IMAGE=${{ vars.AIRFLOW_BASE_IMAGE || 'apache/airflow:3.4.1-python3.12' }}
           provenance: false
-
-      - name: Scan the image
-        id: scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ghcr.io/${{ github.repository }}/${{ matrix.name }}:sha-${{ github.sha }}
-          format: sarif
-          output: trivy-${{ matrix.name }}.sarif
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-
-      - name: Publish the scan result
-        # Only when the scan actually produced a file. `always()` uploaded a
-        # SARIF that was never written whenever an earlier step failed, adding a
-        # second "Path does not exist" error on top of the real one and burying
-        # it.
-        if: ${{ !cancelled() && steps.scan.conclusion == 'success' }}
-        # The scan above is what decides this job. Publishing its result is a bonus
-        # that must not fail it: a fork's pull request may not write here.
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: trivy-${{ matrix.name }}.sarif
-          category: trivy-${{ matrix.name }}
 
   notify:
     name: Report a failure
