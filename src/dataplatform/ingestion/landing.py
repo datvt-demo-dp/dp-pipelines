@@ -10,7 +10,7 @@ erase the row entirely -- both lose history that cannot be recovered.
 
 `load_append_only` therefore splits dlt's run into its three steps and rewrites
 the schema between extract and normalize, using only public dlt APIs so the
-vendored source stays byte-identical to upstream.
+packaged source stays byte-identical to upstream.
 """
 
 from __future__ import annotations
