@@ -1,9 +1,7 @@
 name: Deploy prod
 
-# Manual only, until the approval gate can actually be enforced. This used to
-# fire on every push to `main`; the organisation's plan cannot hold a required
-# reviewer, so nothing stood between a merge and production. Changes prove
-# themselves on nonprod first, and prod is a deliberate act.
+# Started by hand, and it waits for an approval on the `prod` environment.
+# Changes prove themselves on nonprod first.
 on:
   workflow_dispatch:
     inputs:
@@ -24,10 +22,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
-  packages: read
-  # `checks: read` is what the wait-for-CI gate below needs. Without it the
-  # GITHUB_TOKEN cannot list check runs on a private repository, the gate 403s,
-  # and the deploy fails before it has looked at anything.
+  # For the wait-for-CI gate below, which lists check runs.
   checks: read
 
 jobs:

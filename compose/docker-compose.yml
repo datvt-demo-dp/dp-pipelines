@@ -3,10 +3,10 @@
 # Start it with `make up` from the repository root. Airflow launches its tasks on
 # Floci, which runs them as containers here; they load into your own prefixed
 # schemas in the nonprod Snowflake database. The task definitions come from
-# `make local-apply` in data-platform-infra.
+# `make local-apply` in dp-infra.
 #
-# The advertising API is not part of this stack: it is one Python file,
-# `interview/seed/ads_api.py`, run by hand on localhost:8000.
+# The advertising API is not part of this stack. `ingest_ads_api` expects one on
+# localhost:8000.
 
 name: dp
 

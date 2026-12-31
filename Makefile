@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 # Shared with the cloud environments. Without the file, alerts are only logged.
-export DP_DISCORD_WEBHOOK_URL ?= $(shell cat ../data-platform-infra/.keys/discord_webhook_url 2>/dev/null)
+export DP_DISCORD_WEBHOOK_URL ?= $(shell cat ../dp-infra/.keys/discord_webhook_url 2>/dev/null)
 
 COMPOSE := docker compose -f compose/docker-compose.yml
 VENV    := .venv
@@ -59,15 +59,15 @@ check-dags: $(DAGVENV) ## Fail if any DAG cannot be imported
 check: lint test check-dags ## Everything CI runs
 
 # --- local stack -----------------------------------------------------------
-# Subnets from `make local-apply` in data-platform-infra: Floci, like AWS, wants
+# Subnets from `make local-apply` in dp-infra: Floci, like AWS, wants
 # a real one for every task.
-INFRA ?= ../data-platform-infra
+INFRA ?= ../dp-infra
 export DP_SUBNET_IDS ?= $(shell terraform -chdir=$(INFRA)/local output -raw subnet_ids 2>/dev/null)
 
 .PHONY: images
 images: ## Build the ingestion and dbt images the local Airflow runs (needs docker buildx)
 	docker build -f docker/ingestion/Dockerfile -t data-platform/ingestion:local .
-	$(MAKE) -C ../data-platform-dbt image
+	$(MAKE) -C ../dp-dbt image
 
 .PHONY: up
 up: ## Build and start the local stack (Postgres, Floci, Airflow, Metabase)
@@ -114,6 +114,6 @@ ingest-app-db: $(VENV) ## Run the CDC pipeline by hand, into your own landing sc
 	@$(INGEST) ingest-app-db -v
 
 .PHONY: ingest-ads
-ingest-ads: $(VENV) ## Run the advertising pipeline by hand; start interview/seed/ads_api.py first
+ingest-ads: $(VENV) ## Run the advertising pipeline by hand; needs an API on localhost:8000
 	@$(INGEST) ingest-ads -v
 

@@ -26,25 +26,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      packages: read
     env:
       ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_TAG: ${{ inputs.image_tag != '' && inputs.image_tag || format('sha-{0}', github.sha) }}
-      # ghcr.io/<owner>/data-platform-pipelines: the path CI publishes to and
-      # the path the Terraform in data-platform-infra pulls from.
+      # ghcr.io/<owner>/dp-pipelines: the path CI publishes to and
+      # the path the Terraform in dp-infra pulls from.
       REGISTRY: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
-
-      # Before the check below, not after: the images are private, so inspecting
-      # a manifest without credentials is `unauthorized`, which reads like a
-      # missing image.
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       # No long-lived AWS keys anywhere: GitHub's OIDC token is exchanged for a
       # short-lived role session scoped to this repository and environment.
@@ -84,7 +73,7 @@ jobs:
           families=$(aws ecs list-task-definition-families --status ACTIVE \
             --family-prefix "${ENVIRONMENT}-ingest-" --query 'families[]' --output text)
           if [[ -z "$families" || "$families" == "None" ]]; then
-            echo "No ${ENVIRONMENT}-ingest-* task definitions. Apply data-platform-infra first." >&2
+            echo "No ${ENVIRONMENT}-ingest-* task definitions. Apply dp-infra first." >&2
             exit 1
           fi
           for family in $families; do
@@ -92,7 +81,7 @@ jobs:
           done
 
       # The family names and container names are the ones modules/airflow in
-      # data-platform-infra creates. `airflow-core` is one task running three
+      # dp-infra creates. `airflow-core` is one task running three
       # containers of the same image, so all three move together.
       - name: Point the Airflow task definitions at the new image
         run: |

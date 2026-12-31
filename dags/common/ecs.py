@@ -73,7 +73,7 @@ def run_ingestion(
 ) -> EcsRunTaskOperator:
     """Runs a `dataplatform` CLI command in the ingestion image.
 
-    `pipeline` is the pipeline's key in data-platform-infra's
+    `pipeline` is the pipeline's key in dp-infra's
     `modules/environment/pipelines.tf`. It chooses the task definition, and so
     the settings and secrets the container gets.
     """

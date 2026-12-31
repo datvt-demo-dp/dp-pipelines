@@ -1,13 +1,13 @@
-# data-platform-pipelines
+# dp-pipelines
 
 Ingestion tasks and Airflow DAGs for the AWS + Snowflake data
 platform.
 
 | Repository | Holds |
 | --- | --- |
-| [`data-platform-infra`](https://github.com/il-demo-datvt/data-platform-infra) | Terraform for AWS and Snowflake |
-| **`data-platform-pipelines`** | this repository: dlt ingestion and Airflow |
-| [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests and the `dbt-runner` image |
+| [`dp-infra`](https://github.com/datvt-demo-dp/dp-infra) | Terraform for AWS and Snowflake |
+| **`dp-pipelines`** | this repository: dlt ingestion and Airflow |
+| [`dp-dbt`](https://github.com/datvt-demo-dp/dp-dbt) | dbt models, tests and the `dbt-runner` image |
 | [`dlt-source-pg-replication`](https://github.com/vuthanhdatt/dlt-source-pg-replication) | the `pg_replication` verified source, packaged |
 
 The last one is deliberately not here. A reader opening this repository should
@@ -21,7 +21,7 @@ app Postgres ──(logical replication)──┐
                                       ├──► dlt ──► Snowflake LANDING (append-only)
 advertising REST API ─────(HTTPS)─────┘                      │
                                                              ▼
-                                              data-platform-dbt: SCD2 → marts
+                                              dp-dbt: SCD2 → marts
 ```
 
 Two sources, deliberately different in character:
@@ -172,7 +172,7 @@ demo data (by hand) -> Postgres -> Airflow -> Floci ECS -> ingestion:local  -> N
 make install                # development virtualenv
 make images                 # build the ingestion and dbt images (needs docker buildx)
 docker compose -f compose/docker-compose.yml up -d floci
-make -C ../data-platform-infra local-apply       # cluster and task definitions, in Floci
+make -C ../dp-infra local-apply                  # cluster and task definitions, in Floci
 make up                     # Postgres, Floci, Airflow, Metabase
 # load the application's tables into localhost:55432/appdb by hand
 ```
@@ -190,8 +190,8 @@ metadata and Metabase's.
 | Postgres | `postgresql://postgres:postgres@localhost:55432/appdb` |
 
 `make ingest-app-db` and `make ingest-ads` run the same pipelines straight from
-your working tree, without an image. The advertising API is one Python file outside
-this repository, `interview/seed/ads_api.py`, listening on port 8000.
+your working tree, without an image. The advertising API is not
+part of this repository: `ingest-ads` expects one on port 8000.
 
 ### Two virtualenvs, on purpose
 
@@ -250,7 +250,7 @@ redeploying Airflow.
 3. `cli.py`: its command, and its entry in `PIPELINE_SETTINGS`.
 4. `dags/ingest_<name>.py`, with `run_ingestion(pipeline="<name>", ...)`, and its
    asset in `dags/assets.py`.
-5. In data-platform-infra, an entry in `modules/environment/pipelines.tf` and one
+5. In dp-infra, an entry in `modules/environment/pipelines.tf` and one
    in `local/main.tf`. **Merge that first**: it creates the task definition the
    DAG launches and the deploy updates.
 
@@ -274,14 +274,10 @@ feature/* ──PR──► nonprod ──(merge: deploy nonprod)──► PR �
 CI runs lint, type-check, the unit tests, the DAG
 import check, and builds both images. A pull request builds images but never
 publishes them. A push publishes to
-`ghcr.io/il-demo-datvt/data-platform-pipelines/<name>` tagged `sha-<commit>`
+`ghcr.io/datvt-demo-dp/dp-pipelines/<name>` tagged `sha-<commit>`
 plus the branch, and Trivy results go to code scanning.
 
-That package path matters and was wrong for a while: CI published to
-`ghcr.io/il-demo-datvt/data-platform-<name>` while the Terraform in the infra
-repository pulled `.../data-platform-pipelines/<name>`. Every task definition
-pointed at an image that did not exist, and nothing would have found out until
-the first real deploy.
+The Terraform in `dp-infra` pulls from that same path, so the two must agree.
 
 Deploys assume an AWS role through **GitHub OIDC**; there are no long-lived AWS
 keys. A deploy saves its image tag in Parameter Store and swaps the image in each
@@ -296,35 +292,25 @@ deployed only by starting its workflow by hand.
 | `AWS_DEPLOY_ROLE_ARN` | environment secret | role GitHub OIDC assumes |
 | `DISCORD_WEBHOOK_URL` | repository secret | failure notifications |
 | `AWS_REGION` | repository variable | defaults to `ap-southeast-2` |
-| `DOCKERHUB_USERNAME` | repository secret | optional, see below |
-| `DOCKERHUB_TOKEN` | repository secret | optional, see below |
 | `AIRFLOW_BASE_IMAGE` | repository variable | optional; overrides the Airflow base, for a mirror you control |
 
-The two Docker Hub values are optional and exist for one reason: the Airflow
-image's base, `apache/airflow`, is not in Docker Hub's *official* library, so it
-is not on the AWS public ECR mirror that every other base image here uses.
-Anonymous Hub pulls are rate-limited per IP, GitHub's hosted runners share a
-pool of them, and the symptom is a 429 -- or, confusingly, a bare
-`401 Unauthorized: incorrect username or password` on an image that needs no
-password. A free Docker Hub account's read-only token removes the limit. Without
-these secrets the image jobs still build whenever the shared limit has room,
-which is most of the time but not all of it.
-
-The other way out, if you would rather not have a Docker Hub account at all, is
-to mirror that one tag into a registry you control and point the
-`AIRFLOW_BASE_IMAGE` repository variable at it:
+The Airflow image's base, `apache/airflow`, is not on the AWS public ECR mirror
+that every other base image here uses. Docker Hub limits anonymous pulls, and
+GitHub's runners share that limit, so an image job sometimes fails with a 429 or
+a misleading `401 Unauthorized`. Rerunning it usually works. To avoid Docker Hub,
+mirror that one tag and point `AIRFLOW_BASE_IMAGE` at it:
 
 ```bash
 docker pull apache/airflow:3.4.1-python3.12
-docker tag apache/airflow:3.4.1-python3.12 ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
-docker push ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
+docker tag apache/airflow:3.4.1-python3.12 ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
+docker push ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
 gh variable set AIRFLOW_BASE_IMAGE \
-  --repo il-demo-datvt/data-platform-pipelines \
-  --body ghcr.io/il-demo-datvt/airflow-base:3.4.1-python3.12
+  --repo datvt-demo-dp/dp-pipelines \
+  --body ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
 ```
 
-The push needs a token with `write:packages`, and the package has to be made
-visible to the repository (GHCR packages start private to the pusher).
+The push needs a token with `write:packages`. Packages start private, so make it
+public afterwards.
 
 ## Configuration
 

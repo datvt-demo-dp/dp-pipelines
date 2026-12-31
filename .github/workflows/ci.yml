@@ -84,23 +84,10 @@ jobs:
       # which rate-limits anonymous runners -- it failed this job with a 429 on
       # the very first run. The `images` job below does use buildx, because it
       # needs cache export and multi-tag push.
-      # The Airflow image is the one base this platform cannot take from the
-      # ECR mirror: that mirror carries Docker Hub's *official* library, and
-      # `apache/airflow` is not in it. Anonymous Hub pulls are rate-limited per
-      # IP and GitHub's runners share a pool, so this job fails intermittently
-      # with a 429 or a misleading "401 Unauthorized" on a public image. A free
-      # Docker Hub account's read-only token lifts the limit; add
-      # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN to use it. Without them the build
-      # still works whenever the shared limit has room.
-      - name: Log in to Docker Hub, if a token is configured
-        if: env.DOCKERHUB_USERNAME != ''
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
+      # Its base, `apache/airflow`, is not on the ECR mirror the other images use,
+      # so this job can fail with a 429, or a misleading 401, when GitHub's shared
+      # runners have used up Docker Hub's anonymous limit. Rerun it, or point
+      # AIRFLOW_BASE_IMAGE at a mirror.
       - name: Build the Airflow image
         env:
           AIRFLOW_BASE_IMAGE: ${{ vars.AIRFLOW_BASE_IMAGE || 'apache/airflow:3.4.1-python3.12' }}
@@ -144,18 +131,6 @@ jobs:
         with:
           driver: docker
 
-      # Same reason as in the DAG-import job: the Airflow image's base comes from
-      # Docker Hub, which rate-limits anonymous pulls per IP. Optional -- without
-      # the secrets the build still works whenever the shared limit has room.
-      - name: Log in to Docker Hub, if a token is configured
-        if: env.DOCKERHUB_USERNAME != ''
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Log in to GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -169,11 +144,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           # `github.repository` and not `repository_owner`, so the package is
-          # ghcr.io/<owner>/data-platform-pipelines/<name>. That is the path the
-          # Terraform in data-platform-infra pulls from; publishing to
-          # ghcr.io/<owner>/data-platform-<name> instead -- as this did -- means
-          # every task definition points at an image that does not exist, and
-          # nothing finds out until a deploy.
+          # ghcr.io/<owner>/dp-pipelines/<name>. That is the path the
+          # Terraform in dp-infra pulls from.
           images: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           tags: |
             type=sha,format=long,prefix=sha-
@@ -213,11 +185,8 @@ jobs:
         # second "Path does not exist" error on top of the real one and burying
         # it.
         if: ${{ !cancelled() && steps.scan.conclusion == 'success' }}
-        # Code scanning, like branch protection, is a paid feature for private
-        # repositories, so on the free plan this step returns "Resource not
-        # accessible by integration" and nothing else. The scan above is what
-        # decides this job; publishing its result is a bonus that must not fail
-        # it. Remove continue-on-error once the plan allows code scanning.
+        # The scan above is what decides this job. Publishing its result is a bonus
+        # that must not fail it: a fork's pull request may not write here.
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:
