@@ -1,18 +1,8 @@
 # dp-pipelines
 
-Ingestion tasks and Airflow DAGs for the AWS + Snowflake data
-platform.
-
-| Repository | Holds |
-| --- | --- |
-| [`dp-infra`](https://github.com/datvt-demo-dp/dp-infra) | Terraform for AWS and Snowflake |
-| **`dp-pipelines`** | this repository: dlt ingestion and Airflow |
-| [`dp-dbt`](https://github.com/datvt-demo-dp/dp-dbt) | dbt models, tests and the `dbt-runner` image |
-| [`dlt-source-pg-replication`](https://github.com/vuthanhdatt/dlt-source-pg-replication) | the `pg_replication` verified source, packaged |
-
-The last one is deliberately not here. A reader opening this repository should
-find a CDC pipeline, a landing zone and a set of DAGs -- not three thousand
-lines of vendored source standing in front of them.
+Ingestion tasks and Airflow DAGs for the AWS + Snowflake data platform. The
+[organization page](https://github.com/datvt-demo-dp) has the overview of the
+whole platform; this file explains how ingestion and scheduling work.
 
 ## What it does
 
@@ -33,7 +23,8 @@ Two sources, deliberately different in character:
 * **Advertising API** — a REST API with API-key auth, cursor pagination, rate
   limiting and restated history. Feeds campaign performance, and joins to the
   application data through `users.acquisition_campaign_id` for CAC and
-  retention by acquisition channel.
+  retention by acquisition channel. No environment runs this API, so its DAG is
+  paused in the cloud, which holds a prepared ads dataset instead.
 
 Both land in an **append-only landing zone**. Nothing is ever updated or deleted
 there; the SCD2 history and every mart are derived from it downstream, so the
@@ -74,8 +65,7 @@ the moment it creates the slot**, so the run that creates the slot is the only
 run that can load what existed beforehand. A separate bootstrap step that
 created the slot and discarded its snapshot would leave the landing zone
 permanently missing the past, and every run after it would succeed with nothing
-to do: a green pipeline over an empty table, with no error anywhere. That is not
-hypothetical -- it is what the first local end-to-end run of this platform did.
+to do: a green pipeline over an empty table, with no error anywhere.
 
 ## Schema evolution
 
@@ -108,7 +98,8 @@ backfills every table again, which leaves a second copy of the rows in landing
 
 Removing a table from `DP_APPDB_TABLES` stops it being modelled but not being
 published: its landing rows stay and the slot keeps decoding its changes. To stop
-that, `ALTER PUBLICATION dp_app_pub DROP TABLE app.<table>` by hand.
+that, `ALTER PUBLICATION <publication> DROP TABLE app.<table>` by hand. The
+publication is `dlt_<env>_pub` in AWS and `dp_app_pub` locally.
 
 A **changed data type** stops the load and raises an alert, because silently
 coercing it would corrupt history that cannot be reconstructed.
@@ -224,12 +215,6 @@ this package with `--no-deps`, since the DAGs import only
 | `transform_dbt` | on the `landing.app_db` asset | `dbt snapshot`, `dbt build`, source freshness |
 | `ops_dbt_full_refresh` | manual | rebuilds every incremental model |
 
-Four DAGs, and three of them are the platform. There used to be eight. The
-others seeded the simulated source, bootstrapped the replication slot, reset it,
-and added a column to demonstrate schema evolution -- all of which are things
-done *to* this platform rather than *by* it. The slot now sets itself up, and
-the source-system jobs live with the source system. What is left in Airflow is the work.
-
 `transform_dbt` is scheduled on **assets**, not a clock: it starts when
 `ingest_app_db` has refreshed its landing zone, so it never races a slow load.
 It does not wait for `ingest_ads_api`, which is paused.
@@ -280,10 +265,11 @@ plus the branch, and Trivy results go to code scanning.
 The Terraform in `dp-infra` pulls from that same path, so the two must agree.
 
 Deploys assume an AWS role through **GitHub OIDC**; there are no long-lived AWS
-keys. A deploy saves its image tag in Parameter Store and swaps the image in each
-ECS task-definition family. Terraform owns everything else in it, and reads the
-saved tag so that an apply keeps the deployed image. Prod is
-deployed only by starting its workflow by hand.
+keys. A deploy saves its image tag in Parameter Store, swaps the image in each
+ECS task-definition family, and restarts Airflow, because the DAGs are in its
+image. Terraform owns everything else
+([how the two share](https://github.com/datvt-demo-dp/dp-infra#the-decisions-worth-arguing-about)).
+Prod is deployed only by starting its workflow by hand, and waits for an approval.
 
 ### Secrets and variables
 

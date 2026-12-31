@@ -1,8 +1,9 @@
 # Ingestion image: every dlt pipeline.
 #
-# One image, one entry point. Airflow overrides only the container command, so a
-# new pipeline needs no new image and no new task definition, and anything
-# Airflow runs can be reproduced by hand with the same `docker run`.
+# One image, one entry point. Each pipeline has its own task definition, for its
+# own settings and secrets, but they all run this image: a new pipeline needs no
+# new one, and anything Airflow runs can be reproduced with `docker run`.
+#
 # Base images come from the AWS public ECR mirror of Docker Hub's official
 # library, not from Docker Hub itself. Docker Hub rate-limits anonymous pulls by
 # IP, GitHub's hosted runners share a pool of them, and the result is a 429 or a
@@ -46,8 +47,8 @@ RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin app
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    # dlt keeps its working directory here so the task runs with a read-only
-    # root filesystem; /tmp is the only writable mount it needs.
+    # dlt keeps its working directory here: the container runs as a user that
+    # cannot write to /app.
     DLT_DATA_DIR=/tmp/dlt
 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv

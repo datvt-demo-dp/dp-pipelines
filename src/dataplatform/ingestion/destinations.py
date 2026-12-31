@@ -55,8 +55,7 @@ def make_pipeline(
     dataset_name: str | None = None,
 ) -> dlt.Pipeline:
     """Creates a dlt pipeline wired to the configured destination."""
-    # Keep dlt's working directory inside the container's writable layer so a
-    # Fargate task with a read-only root filesystem still runs.
+    # Keep dlt's working directory somewhere the container's own user can write.
     os.environ.setdefault("DLT_DATA_DIR", "/tmp/dlt")
 
     # dlt reports anonymous usage to an external endpoint by default. Whatever
