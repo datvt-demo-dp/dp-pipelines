@@ -260,7 +260,7 @@ CI runs lint, type-check, the unit tests, the DAG
 import check, and builds both images. A pull request builds images but never
 publishes them. A push publishes to
 `ghcr.io/datvt-demo-dp/dp-pipelines/<name>` tagged `sha-<commit>`
-plus the branch, and Trivy results go to code scanning.
+plus the branch.
 
 The Terraform in `dp-infra` pulls from that same path, so the two must agree.
 
