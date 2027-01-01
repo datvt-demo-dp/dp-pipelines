@@ -280,8 +280,8 @@ Prod is deployed only by starting its workflow by hand, and waits for an approva
 | `AWS_REGION` | repository variable | defaults to `ap-southeast-2` |
 | `AIRFLOW_BASE_IMAGE` | repository variable | optional; overrides the Airflow base, for a mirror you control |
 
-The Airflow image's base, `apache/airflow`, is not on the AWS public ECR mirror
-that every other base image here uses. Docker Hub limits anonymous pulls, and
+The Airflow image's base, `apache/airflow`, comes from Docker Hub. The ingestion
+image's base comes from GHCR instead. Docker Hub limits anonymous pulls, and
 GitHub's runners share that limit, so an image job sometimes fails with a 429 or
 a misleading `401 Unauthorized`. Rerunning it usually works. To avoid Docker Hub,
 mirror that one tag and point `AIRFLOW_BASE_IMAGE` at it:
