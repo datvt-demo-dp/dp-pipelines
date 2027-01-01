@@ -277,26 +277,17 @@ Prod is deployed only by starting its workflow by hand, and waits for an approva
 | --- | --- | --- |
 | `AWS_DEPLOY_ROLE_ARN` | environment secret | role GitHub OIDC assumes |
 | `DISCORD_WEBHOOK_URL` | repository secret | failure notifications |
+| `DOCKERHUB_USERNAME` | repository variable | Docker Hub account CI pulls the Airflow base with |
+| `DOCKERHUB_TOKEN` | repository secret | its read-only access token |
 | `AWS_REGION` | repository variable | defaults to `ap-southeast-2` |
 | `AIRFLOW_BASE_IMAGE` | repository variable | optional; overrides the Airflow base, for a mirror you control |
 
-The Airflow image's base, `apache/airflow`, comes from Docker Hub. The ingestion
-image's base comes from GHCR instead. Docker Hub limits anonymous pulls, and
-GitHub's runners share that limit, so an image job sometimes fails with a 429 or
-a misleading `401 Unauthorized`. Rerunning it usually works. To avoid Docker Hub,
-mirror that one tag and point `AIRFLOW_BASE_IMAGE` at it:
-
-```bash
-docker pull apache/airflow:3.4.1-python3.12
-docker tag apache/airflow:3.4.1-python3.12 ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
-docker push ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
-gh variable set AIRFLOW_BASE_IMAGE \
-  --repo datvt-demo-dp/dp-pipelines \
-  --body ghcr.io/datvt-demo-dp/airflow-base:3.4.1-python3.12
-```
-
-The push needs a token with `write:packages`. Packages start private, so make it
-public afterwards.
+The Airflow image's base, `apache/airflow`, is published only on Docker Hub, which
+limits anonymous pulls, and GitHub's runners share that limit. CI therefore logs
+in, so its pulls count against our own account. The token needs only *Public Repo
+Read-only* access; if it expires, the login step fails until it is replaced.
+Without `DOCKERHUB_USERNAME`, and on pull requests from forks, CI pulls anonymously
+and can fail with a 429 or a misleading `401 Unauthorized`.
 
 ## Configuration
 

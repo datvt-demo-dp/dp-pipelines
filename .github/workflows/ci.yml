@@ -84,10 +84,18 @@ jobs:
       # which rate-limits anonymous runners -- it failed this job with a 429 on
       # the very first run. The `images` job below does use buildx, because it
       # needs cache export and multi-tag push.
-      # Its base, `apache/airflow`, is not on the ECR mirror the other images use,
-      # so this job can fail with a 429, or a misleading 401, when GitHub's shared
-      # runners have used up Docker Hub's anonymous limit. Rerun it, or point
-      # AIRFLOW_BASE_IMAGE at a mirror.
+      #
+      # Its base, `apache/airflow`, is only on Docker Hub. Logged in, the pull
+      # counts against our own account instead of the anonymous limit GitHub's
+      # runners share. A fork's pull request cannot read the token, so it pulls
+      # anonymously and may fail with a 429, or a misleading 401.
+      - name: Log in to Docker Hub
+        if: ${{ vars.DOCKERHUB_USERNAME != '' && !github.event.pull_request.head.repo.fork }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Build the Airflow image
         env:
           AIRFLOW_BASE_IMAGE: ${{ vars.AIRFLOW_BASE_IMAGE || 'apache/airflow:3.4.1-python3.12' }}
@@ -137,6 +145,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the Airflow image has a base on Docker Hub; see `dags-in-image`.
+      - name: Log in to Docker Hub
+        if: ${{ matrix.name == 'airflow' && vars.DOCKERHUB_USERNAME != '' && !github.event.pull_request.head.repo.fork }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Work out the tags
         id: meta

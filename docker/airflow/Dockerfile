@@ -3,13 +3,9 @@
 ARG AIRFLOW_VERSION=3.4.1
 ARG PYTHON_VERSION=3.12
 
-# Overridable so the base can be pulled from somewhere other than Docker Hub.
-# It is the one image here that has to come from Hub -- the AWS public ECR
-# mirror carries Docker Hub's *official* library only, `apache/airflow` is not
-# in it, and the Airflow project's own GHCR images are CI builds of `main`, not
-# releases. Hub rate-limits anonymous pulls per IP and GitHub's runners share a
-# pool, so if that bites, mirror this tag into a registry you control and set
-# the AIRFLOW_BASE_IMAGE repository variable to it.
+# `apache/airflow` releases are published only on Docker Hub, which limits
+# anonymous pulls. CI logs in to avoid that (see ci.yml). Overridable, so the base
+# can come from a mirror instead: set the AIRFLOW_BASE_IMAGE repository variable.
 ARG AIRFLOW_BASE_IMAGE=apache/airflow:${AIRFLOW_VERSION}-python${PYTHON_VERSION}
 FROM ${AIRFLOW_BASE_IMAGE}
 
